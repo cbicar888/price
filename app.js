@@ -1,4 +1,4 @@
-let D = null, EV = [], gStart = null, lastSD = "", quote = "", hasWarn = false, soldOut = false, isAdmin = false, adminPwd = "";
+let D = null, EV = [], gStart = null, lastSD = "", quote = "", hasWarn = false, soldOut = false, isAdmin = false, adminPwd = "", multiSel = new Set();
 const BUF = 2 * 36e5, DEF_GAS = "https://google.com";
 const pad = n => String(n).padStart(2, "0");
 const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -38,14 +38,102 @@ function chkHr(ds, ts, lbl) {
   return (ts < "09:00" || ts > end) ? `${lbl} (${ds} ${ts}) 超出當日營業時間 (09:00–${end})` : "";
 }
 
-function renderPriceTable() {
-  const cols = "6,3,4,5,7,8,9".split(",");
-  tb.innerHTML = D.cars.map((c, i) => isAdmin
-    ? `<tr><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td>${cols.map(k => `<td><input type="number" class="num-in" data-r="${i}" data-c="${k}" value="${c[k]}"></td>`).join("")}</tr>`
-    : `<tr onclick="car.value=${i};calc();scrollTo({top:0,behavior:'smooth'})"><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td>${cols.map(k => `<td>$${c[k].toLocaleString()}</td>`).join("")}</tr>`
-  ).join("");
+function toggleMultiCar(idx, checked) {
+  if (checked) multiSel.add(idx);
+  else multiSel.delete(idx);
+  updateMultiBar();
 }
 
+function clearMultiSel() {
+  multiSel.clear();
+  document.querySelectorAll(".multi-chk").forEach(el => el.checked = false);
+  updateMultiBar();
+}
+
+function updateMultiBar() {
+  let bar = document.getElementById("multiQuoteBar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "multiQuoteBar";
+    bar.style.cssText = "margin-top:10px;display:none;align-items:center;gap:8px;flex-wrap:wrap;";
+    copyBtn.parentNode.insertBefore(bar, copyBtn.nextSibling);
+  }
+  if (!multiSel.size) {
+    bar.style.display = "none";
+    return;
+  }
+  bar.style.display = "flex";
+  bar.innerHTML = `
+    <button type="button" onclick="cpMulti()" style="background:#0f766e;color:#fff;border:none;padding:8px 14px;border-radius:6px;font-weight:600;cursor:pointer;">📋 複製勾選多車報價 (已選 ${multiSel.size} 台)</button>
+    <button type="button" onclick="clearMultiSel()" style="background:#e2e8f0;color:#334155;border:none;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:13px;">清除勾選</button>
+  `;
+}
+
+function calcCarTotal(c, days, cnt, hasCny, disc) {
+  let normDays = cnt.wkdy + cnt.wknd;
+  let longU = !hasCny ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
+  let cnyU = Math.round(c[6] * disc.rate);
+  return (longU ? normDays * longU : cnt.wkdy * c[3] + cnt.wknd * c[4]) + cnt.hol * c[5] + cnt.cny * cnyU;
+}
+
+function cpMulti() {
+  if (!D || !multiSel.size) return;
+  let s = new Date(`${sD.value}T${sT.value}`), e = new Date(`${eD.value}T${eT.value}`), hrs = Math.ceil((e - s) / 36e5);
+  if (isNaN(hrs) || hrs <= 0) return alert("請先確認取還車時間！");
+  if (hasWarn && !confirm("目前試算時間或天數有違反門市規則的警告，確定仍要複製多車報價嗎？")) return;
+
+  let days = Math.ceil(hrs / 24), cnt = { wkdy: 0, wknd: 0, hol: 0, cny: 0 }, cur = new Date(s);
+  for (let i = 0; i < days; i++, cur.setDate(cur.getDate() + 1)) cnt[dayType(fmt(cur))]++;
+  let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days);
+
+  let lines = [...multiSel].sort((a, b) => a - b).map(idx => {
+    let c = D.cars[idx];
+    let sum = calcCarTotal(c, days, cnt, hasCny, disc);
+    return `• ${c[1]}：$${sum.toLocaleString()}`;
+  });
+
+  let multiQuote = [
+    "【租車報價單】",
+    `取車：${sD.value} ${sT.value}`,
+    `還車：${eD.value} ${eT.value}`,
+    `天數：共 ${days} 天`,
+    "",
+    ...lines,
+    inCny && D.cny_rules?.notice_text ? `\n${D.cny_rules.notice_text}` : ""
+  ].filter(v => v !== false && v !== "").join("\n").replace(/\n{3,}/g, "\n\n");
+
+  navigator.clipboard.writeText(multiQuote).then(() => {
+    let btn = document.querySelector("#multiQuoteBar button");
+    if (btn) {
+      let o = btn.textContent;
+      btn.textContent = "✅ 已複製多車報價！";
+      setTimeout(() => btn.textContent = o, 1400);
+    }
+  });
+}
+
+function renderPriceTable() {
+  const cols = "6,3,4,5,7,8,9".split(",");
+  let theadRow = tb.parentElement.querySelector("thead tr");
+  if (theadRow) {
+    let firstTh = theadRow.querySelector("th.multi-th");
+    if (!isAdmin && !firstTh) {
+      let th = document.createElement("th");
+      th.className = "multi-th";
+      th.textContent = "報價";
+      th.style.width = "42px";
+      theadRow.insertBefore(th, theadRow.firstChild);
+    } else if (isAdmin && firstTh) {
+      firstTh.remove();
+    }
+  }
+
+  tb.innerHTML = D.cars.map((c, i) => isAdmin
+    ? `<tr><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td>${cols.map(k => `<td><input type="number" class="num-in" data-r="${i}" data-c="${k}" value="${c[k]}"></td>`).join("")}</tr>`
+    : `<tr onclick="car.value=${i};calc();scrollTo({top:0,behavior:'smooth'})"><td onclick="event.stopPropagation()" style="text-align:center;"><input type="checkbox" class="multi-chk" ${multiSel.has(i) ? "checked" : ""} onchange="toggleMultiCar(${i}, this.checked)" style="width:16px;height:16px;cursor:pointer;"></td><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td>${cols.map(k => `<td>$${c[k].toLocaleString()}</td>`).join("")}</tr>`
+  ).join("");
+  updateMultiBar();
+}
 function toggleAdmin() {
   if (isAdmin) return exitAdmin();
   let pwd = prompt("請輸入價格管理密碼：");
@@ -154,7 +242,6 @@ async function importGovCal() {
     syncGovBtn.textContent = "🔄 自動匯入政府行事曆 (T-1/T-2)";
   }
 }
-
 async function saveAdmin() {
   let pwd = prompt("請確認並輸入管理密碼以發布更新：", adminPwd || "");
   if (pwd === null) return;
@@ -248,7 +335,7 @@ function calc() {
   let normDays = cnt.wkdy + cnt.wknd;
   let longU = !hasCny ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
   let cnyU = Math.round(c[6] * disc.rate);
-  let sum = (longU ? normDays * longU : cnt.wkdy * c[3] + cnt.wknd * c[4]) + cnt.hol * c[5] + cnt.cny * cnyU;
+  let sum = calcCarTotal(c, days, cnt, hasCny, disc);
 
   let warns = [chkHr(sD.value, sT.value, "取車時間"), chkHr(eD.value, eT.value, "還車時間")].filter(Boolean);
   if (inCny && days < 3 && now < (r?.open_short_date || "2027-02-01"))
