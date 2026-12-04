@@ -49,8 +49,9 @@ function renderPriceTable() {
 function toggleAdmin() {
   if (isAdmin) return exitAdmin();
   let pwd = prompt("請輸入價格管理密碼：");
-  if (!pwd) return;
-  adminPwd = pwd;
+  if (pwd === null) return;
+  adminPwd = pwd.trim();
+  if (!adminPwd) return alert("請輸入密碼！");
   isAdmin = true;
   adminPanel.style.display = "block";
   edHol.value = (D.hol || []).join(", ");
@@ -102,17 +103,13 @@ async function importGovCal() {
     });
     if (cur.length) blocks.push(cur);
 
-    let cnySet = new Set(), holSet = new Set(), closedArr = [], earlyArr = [];
+    let cnySet = new Set(), holSet = new Set();
     blocks.forEach(b => {
       if (!b.some(x => x.desc && x.desc !== "周末")) return;
       if (b.some(x => /除夕|春節|初一|初二|初三/.test(x.desc))) {
         cnySet.add(addDays(b[0].ds, -2));
         cnySet.add(addDays(b[0].ds, -1));
-        b.forEach(x => {
-          cnySet.add(x.ds);
-          if (/除夕|初二/.test(x.desc)) earlyArr.push(x.ds);
-          if (/初一/.test(x.desc)) closedArr.push(x.ds);
-        });
+        b.forEach(x => cnySet.add(x.ds));
       } else {
         holSet.add(addDays(b[0].ds, -1));
         b.forEach(x => holSet.add(x.ds));
@@ -122,10 +119,8 @@ async function importGovCal() {
     let keepOld = arr => arr.filter(d => !d.startsWith(yr + "-"));
     edHol.value = [...new Set([...keepOld(edHol.value.split(/[\s,，]+/).filter(Boolean)), ...holSet])].sort().join(", ");
     edCny.value = [...new Set([...keepOld(edCny.value.split(/[\s,，]+/).filter(Boolean)), ...cnySet])].sort().join(", ");
-    if (closedArr.length) edClosed.value = [...new Set([...keepOld(edClosed.value.split(/[\s,，]+/).filter(Boolean)), ...closedArr])].sort().join(", ");
-    if (earlyArr.length) edEarlyDates.value = [...new Set([...keepOld(edEarlyDates.value.split(/[\s,，]+/).filter(Boolean)), ...earlyArr])].sort().join(", ");
 
-    alert(`✅ 已成功匯入 ${yr} 年（民國${yr - 1911}年）政府行事曆！\n• 國定連假已自動往前加 1 天 (T-1)\n• 春節期間已自動往前加 2 天 (T-2)，並帶入除夕/初二提早打烊與初一公休\n\n請確認無誤後，按「💾 儲存並發布更新」即可生效！`);
+    alert(`✅ 已成功匯入 ${yr} 年（民國${yr - 1911}年）政府行事曆！\n• 國定連假已自動往前加 1 天 (T-1)\n• 春節期間已自動往前加 2 天 (T-2)\n\n請確認無誤後，按「💾 儲存並發布更新」即可生效！`);
   } catch {
     alert(`❌ 尚未取得 ${yr} 年（民國${yr - 1911}年）政府行事曆，請先手動輸入日期。`);
   } finally {
@@ -135,6 +130,11 @@ async function importGovCal() {
 }
 
 async function saveAdmin() {
+  let pwd = prompt("請確認並輸入管理密碼以發布更新：", adminPwd || "");
+  if (pwd === null) return;
+  adminPwd = pwd.trim();
+  if (!adminPwd) return alert("管理密碼不能為空！");
+
   let next = JSON.parse(JSON.stringify(D));
   document.querySelectorAll(".num-in").forEach(inp => {
     let v = Number(inp.value);
@@ -172,7 +172,7 @@ async function saveAdmin() {
       method: "POST",
       body: JSON.stringify({ action: "savePrice", pwd: adminPwd, priceData: next })
     })).json();
-    if (!res.ok) return alert(res.msg || "儲存失敗，請確認密碼是否正確！");
+    if (!res.ok) return alert(res.msg || "管理密碼錯誤！");
     D = next;
     priceVer.textContent = "● 雲端最新價格";
     exitAdmin();
