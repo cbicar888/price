@@ -100,61 +100,56 @@ function clearMultiSel() {
   syncSafeAddonState();
   updateMultiBar();
 }
+
 function updateMultiBar() {
-  let bar = document.getElementById("multiBar");
-  if (typeof copyBtn === "undefined" || !copyBtn.parentNode) return;
+  let bar = document.getElementById("multiQuoteBar");
   if (!bar) {
-    bar = document.createElement("span");
-    bar.id = "multiBar";
-    bar.style.cssText = "display:none;align-items:center;gap:6px;margin-left:8px;";
-    copyBtn.parentNode.appendChild(bar);
+    bar = document.createElement("div");
+    bar.id = "multiQuoteBar";
+    bar.style.cssText = "margin-top:10px;display:none;align-items:center;gap:8px;flex-wrap:wrap;";
+    copyBtn.parentNode.insertBefore(bar, copyBtn.nextSibling);
   }
-  let allIdx = [...new Set([Number(car.value), ...multiSel])];
-  if (multiSel.size === 0) {
+  if (!multiSel.size) {
     bar.style.display = "none";
-    bar.innerHTML = "";
     return;
   }
-  bar.style.display = "inline-flex";
+  bar.style.display = "flex";
   bar.innerHTML = `
-    <button id="btnMultiCp" onclick="cpMulti()" style="background:#0f766e;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap;">📋 多車報價 (${allIdx.length}台)</button>
-    <button onclick="clearMultiSel()" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;border-radius:8px;padding:10px 10px;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap;">清除</button>
+    <button type="button" onclick="cpMulti()" style="background:#0f766e;color:#fff;border:none;padding:8px 14px;border-radius:6px;font-weight:600;cursor:pointer;">📋 複製勾選多車報價 (已選 ${multiSel.size} 台)</button>
+    <button type="button" onclick="clearMultiSel()" style="background:#e2e8f0;color:#334155;border:none;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:13px;">清除勾選</button>
   `;
 }
 
-function calcCarPrice(c, d0, days, hasCny, disc) {
-  let sub = 0, [cat, name, spec, wkdy, wknd, hol, orig, d3, d7, m30] = c;
-  if (!hasCny && days === 30 && m30) {
-    sub = m30;
-  } else {
-    for (let i = 0; i < days; i++) {
-      let ds = addDays(d0, i), t = dayType(ds);
-      let r = t === "cny" ? hol : (days >= 7 ? d7 : days >= 3 ? d3 : (t === "hol" ? hol : t === "wknd" ? wknd : wkdy));
-      sub += r;
-    }
-  }
-  let totAmt = hasCny ? Math.round(sub * disc.rate) : sub;
-  let dep = (days === 30 && m30) ? m30 : (name.includes("ALPHARD") ? 20000 : 0);
-  return { name, tot: totAmt, dep, isLux: isLuxCar(c) };
+function calcCarTotal(c, days, cnt, hasCny, disc) {
+  if (!hasCny && days === 30 && c[9]) return c[9];
+  let normDays = cnt.wkdy + cnt.wknd;
+  let longU = !hasCny ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
+  let cnyU = Math.round(c[6] * disc.rate);
+  return (longU ? normDays * longU : cnt.wkdy * c[3] + cnt.wknd * c[4]) + cnt.hol * c[5] + cnt.cny * cnyU;
 }
 
 function cpMulti() {
-  if (!D) return;
-  let d0 = sD.value, t0 = sT.value, d1 = eD.value, t1 = eT.value;
-  let s = new Date(`${d0}T${t0}`), e = new Date(`${d1}T${t1}`);
-  if (!(e > s)) return;
-  let days = Math.ceil((e - s) / 864e5);
-  let hasCny = false;
-  for (let i = 0; i < days; i++) if (dayType(addDays(d0, i)) === "cny") hasCny = true;
-  let disc = hasCny ? cnyDisc(days) : { rate: 1, label: "" };
+  if (!D || !multiSel.size) return;
+  let s = new Date(`${sD.value}T${sT.value}`), e = new Date(`${eD.value}T${eT.value}`), hrs = Math.ceil((e - s) / 36e5);
+  if (isNaN(hrs) || hrs <= 0) return alert("請先確認取還車時間！");
+  if (hasWarn && !confirm("目前試算時間或天數有違反門市規則的警告，確定仍要複製多車報價嗎？")) return;
 
-  let allIdx = [...new Set([Number(car.value), ...multiSel])];
-  let results = allIdx.map(idx => calcCarPrice(D.cars[idx], d0, days, hasCny, disc));
-  let normalCount = results.filter(r => !r.isLux).length;
-  let luxCount = results.filter(r => r.isLux).length;
+  let days = Math.ceil(hrs / 24), cnt = { wkdy: 0, wknd: 0, hol: 0, cny: 0 }, cur = new Date(s);
+  for (let i = 0; i < days; i++, cur.setDate(cur.getDate() + 1)) cnt[dayType(fmt(cur))]++;
+  let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days);
 
-  let baseAddons = getSelectedAddons(days, false);
-  let addonLines = baseAddons.map(a => {
+  let allIdx = [...new Set([Number(car.value), ...multiSel])].sort((a, b) => a - b);
+  let normalCount = allIdx.filter(idx => !isLuxCar(D.cars[idx])).length;
+  let luxCount = allIdx.filter(idx => isLuxCar(D.cars[idx])).length;
+
+  let lines = allIdx.map(idx => {
+    let c = D.cars[idx];
+    let sum = calcCarTotal(c, days, cnt, hasCny, disc);
+    let dep = (days === 30 && c[9]) ? c[9] : (c[1].includes("ALPHARD") ? 20000 : 0);
+    return `• ${c[1]}：$${sum.toLocaleString()}${dep ? `（押金 $${dep.toLocaleString()}）` : ""}`;
+  });
+
+  let addonLines = getSelectedAddons(days, false).map(a => {
     if (a.noLux) {
       if (normalCount === 0) return "";
       let totalSafe = a.cost * normalCount;
@@ -164,101 +159,108 @@ function cpMulti() {
     return `${a.name}：$${a.cost.toLocaleString()}`;
   }).filter(Boolean);
 
-  let lines = [
-    "【多車租車報價單】",
-    `取車：${d0} ${t0}`,
-    `還車：${d1} ${t1}`,
+  let multiQuote = [
+    "【租車報價單】",
+    `取車：${sD.value} ${sT.value}`,
+    `還車：${eD.value} ${eT.value}`,
     `天數：共 ${days} 天`,
-    ...results.map(r => {
-      let depStr = r.dep > 0 ? `（押金 $${r.dep.toLocaleString()}）` : "";
-      return `・${r.name}：$${r.tot.toLocaleString()}${depStr}`;
-    }),
-    ...addonLines
-  ];
+    "",
+    ...lines,
+    ...addonLines,
+    inCny && D.cny_rules?.notice_text ? `\n${D.cny_rules.notice_text}` : ""
+  ].filter(v => v !== false && v !== "").join("\n").replace(/\n{3,}/g, "\n\n");
 
-  navigator.clipboard?.writeText(lines.join("\n")).then(() => {
-    let btn = document.getElementById("btnMultiCp");
+  navigator.clipboard.writeText(multiQuote).then(() => {
+    let btn = document.querySelector("#multiQuoteBar button");
     if (btn) {
-      btn.textContent = "✅ 已複製多車報價";
-      setTimeout(() => { btn.textContent = `📋 多車報價 (${allIdx.length}台)`; }, 1500);
+      let o = btn.textContent;
+      btn.textContent = "✅ 已複製多車報價！";
+      setTimeout(() => btn.textContent = o, 1400);
     }
   });
 }
 
+function renderPriceTable() {
+  const cols = "6,3,4,5,7,8,9".split(",");
+  let theadRow = tb.parentElement.querySelector("thead tr");
+  if (theadRow) {
+    let firstTh = theadRow.querySelector("th.multi-th");
+    if (!isAdmin && !firstTh) {
+      let th = document.createElement("th");
+      th.className = "multi-th";
+      th.textContent = "報價";
+      th.style.width = "42px";
+      theadRow.insertBefore(th, theadRow.firstChild);
+    } else if (isAdmin && firstTh) {
+      firstTh.remove();
+    }
+  }
+
+  tb.innerHTML = D.cars.map((c, i) => isAdmin
+    ? `<tr><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td>${cols.map(k => `<td><input type="number" class="num-in" data-r="${i}" data-c="${k}" value="${c[k]}"></td>`).join("")}</tr>`
+    : `<tr onclick="car.value=${i};calc();scrollTo({top:0,behavior:'smooth'})"><td onclick="event.stopPropagation()" style="text-align:center;"><input type="checkbox" class="multi-chk" ${multiSel.has(i) ? "checked" : ""} onchange="toggleMultiCar(${i}, this.checked)" style="width:16px;height:16px;cursor:pointer;"></td><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td>${cols.map(k => `<td>$${c[k].toLocaleString()}</td>`).join("")}</tr>`
+  ).join("");
+  updateMultiBar();
+}
 function calc() {
   if (!D) return;
-  let c = D.cars[car.value], [cat, name, spec, wkdy, wknd, hol, orig, d3, d7, m30, limKm, overFee] = c;
+  if (sD.value !== lastSD) { lastSD = sD.value; if (sD.value) gStart = sD.value; }
+  let c = D.cars[car.value], s = new Date(`${sD.value}T${sT.value}`), e = new Date(`${eD.value}T${eT.value}`), hrs = Math.ceil((e - s) / 36e5);
   let isLux = isLuxCar(c);
-  let insNote = isLux
-    ? `限駛${limKm || 300}km/日(超額$${overFee || 10}/km)｜附自負額$5萬丙式車體險（不附安心服務；本國籍提供吉時保、外籍加購 KLOOK 保險）`
-    : `限駛${limKm || 400}km/日(超額$${overFee || 5}/km)｜附自負額$3萬丙式車體險`;
+  if (isNaN(hrs) || hrs <= 0) {
+    tot.textContent = "$0"; desc.textContent = "請選擇正確的取還車時間"; det.innerHTML = "";
+    warnBox.style.display = "none"; stockMsg.style.display = "none"; copyBtn.style.display = "inline-block";
+    quote = ""; hasWarn = false; soldOut = false; renderGantt(); return;
+  }
 
-  let d0 = sD.value, t0 = sT.value, d1 = eD.value, t1 = eT.value;
-  if (d0 !== lastSD) { lastSD = d0; gStart = d0; }
-  let s = new Date(`${d0}T${t0}`), e = new Date(`${d1}T${t1}`), hrs = (e - s) / 36e5;
-  let w = [chkHr(d0, t0, "取車時間"), chkHr(d1, t1, "還車時間")].filter(Boolean);
-  if (hrs <= 0) w.unshift("還車時間必須晚於取車時間");
+  let days = Math.ceil(hrs / 24), cnt = { wkdy: 0, wknd: 0, hol: 0, cny: 0 }, cur = new Date(s);
+  for (let i = 0; i < days; i++, cur.setDate(cur.getDate() + 1)) cnt[dayType(fmt(cur))]++;
+  let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days), r = D.cny_rules || {};
+
+  let w = [chkHr(sD.value, sT.value, "取車時間"), chkHr(eD.value, eT.value, "還車時間")];
+  if (inCny && r.min_days && days < r.min_days) w.push(`春節期間（含除夕前 2 天）租期最少需滿 ${r.min_days} 天（目前僅 ${days} 天）`);
+  if (inCny && r.no_return_dates?.includes(eD.value)) w.push(`春節期間（${eD.value}）不受理還車，請調整還車日期`);
+  w = w.filter(Boolean);
   hasWarn = w.length > 0;
   warnBox.style.display = hasWarn ? "block" : "none";
   warnBox.innerHTML = w.map(x => `⚠️ ${x}`).join("<br>");
 
-  if (hrs <= 0) {
-    tot.textContent = "$0";
-    desc.textContent = "請選擇正確的取還車時間";
-    det.innerHTML = "";
-    quote = "";
-    return;
-  }
+  let sum = calcCarTotal(c, days, cnt, hasCny, disc);
+  let isM30 = !hasCny && days === 30 && c[9];
+  let normDays = cnt.wkdy + cnt.wknd;
+  let longU = !hasCny ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
+  let cnyU = Math.round(c[6] * disc.rate);
+  let dep = isM30 ? c[9] : (c[1].includes("ALPHARD") ? 20000 : 0);
 
-  let days = Math.ceil(hrs / 24), sub = 0, cnt = { wkdy: 0, wknd: 0, hol: 0, cny: 0, d3: 0, d7: 0 };
-  let hasCny = false;
-  for (let i = 0; i < days; i++) if (dayType(addDays(d0, i)) === "cny") hasCny = true;
-  let isM30 = !hasCny && days === 30 && m30;
-
-  if (isM30) {
-    sub = m30;
-  } else {
-    for (let i = 0; i < days; i++) {
-      let ds = addDays(d0, i), t = dayType(ds);
-      let r = t === "cny" ? hol : (days >= 7 ? d7 : days >= 3 ? d3 : (t === "hol" ? hol : t === "wknd" ? wknd : wkdy));
-      sub += r;
-      if (t !== "cny" && days >= 7) cnt.d7++;
-      else if (t !== "cny" && days >= 3) cnt.d3++;
-      else cnt[t]++;
-    }
-  }
-
-  let disc = hasCny ? cnyDisc(days) : { rate: 1, label: "" };
-  let finalTot = hasCny ? Math.round(sub * disc.rate) : sub;
-  let dep = (days === 30 && m30) ? m30 : (name.includes("ALPHARD") ? 20000 : 0);
-
-  let bd = isM30 ? [`月租專案30天($${m30.toLocaleString()})`] : [
-    cnt.wkdy && `平日${cnt.wkdy}天($${(cnt.wkdy * wkdy).toLocaleString()})`,
-    cnt.wknd && `假日${cnt.wknd}天($${(cnt.wknd * wknd).toLocaleString()})`,
-    cnt.hol && `連假${cnt.hol}天($${(cnt.hol * hol).toLocaleString()})`,
-    cnt.d3 && `3天起優惠${cnt.d3}天($${(cnt.d3 * d3).toLocaleString()})`,
-    cnt.d7 && `7天起優惠${cnt.d7}天($${(cnt.d7 * d7).toLocaleString()})`,
-    cnt.cny && `春節${cnt.cny}天($${(cnt.cny * hol).toLocaleString()})`
+  let bd = isM30 ? [`月租專案 30 天 $${c[9].toLocaleString()}`] : [
+    longU && normDays ? `一般平假日 ${normDays} 天 × $${longU.toLocaleString()} (${days >= 7 ? "7天起優惠" : "3天起優惠"})` : "",
+    !longU && cnt.wkdy ? `平日 ${cnt.wkdy} 天 × $${c[3].toLocaleString()}` : "",
+    !longU && cnt.wknd ? `假日 ${cnt.wknd} 天 × $${c[4].toLocaleString()}` : "",
+    cnt.hol ? `連假 ${cnt.hol} 天 × $${c[5].toLocaleString()}` : "",
+    cnt.cny ? `春節 ${cnt.cny} 天 × $${cnyU.toLocaleString()} (${disc.label || "原價"})` : ""
   ].filter(Boolean);
-  if (hasCny && disc.rate < 1) bd.push(`套用${disc.label}（原$${sub.toLocaleString()}）`);
 
   let addonItems = getSelectedAddons(days, isLux);
   let addonScreenStr = addonItems.length ? ` ｜ 加購：` + addonItems.map(a => `${a.name}$${a.cost.toLocaleString()}`).join("、") : "";
+  let insNote = isLux
+    ? `限駛${c[10] || 300}km/日(超額$${c[11] || 10}/km)｜附自負額$5萬丙式車體險（不附安心服務；本國籍提供吉時保、外籍加購 KLOOK 保險）`
+    : `限駛${c[10] || 400}km/日(超額$${c[11] || 5}/km)｜附自負額$3萬丙式車體險`;
 
-  tot.textContent = `$${finalTot.toLocaleString()}`;
-  desc.innerHTML = `<b>${name}</b> ｜ 共 <b>${days}</b> 天 <span style="color:#666;font-size:13px;">(總計 ${Math.round(hrs)} 小時)</span>`;
+  tot.textContent = `$${sum.toLocaleString()}`;
+  desc.innerHTML = `<b>${c[1]}</b> ｜ 共 <b>${days}</b> 天 <span style="color:#666;font-size:13px;">(總計 ${hrs} 小時)</span>`;
   det.innerHTML = `${bd.join(" + ")}${addonScreenStr}<div style="color:#64748b;font-size:12px;margin-top:4px;">${insNote}</div>`;
 
   let qLines = [
     "【租車報價單】",
-    `車型：${name}`,
-    `取車：${d0} ${t0}`,
-    `還車：${d1} ${t1}`,
+    `車型：${c[1]}`,
+    `取車：${sD.value} ${sT.value}`,
+    `還車：${eD.value} ${eT.value}`,
     `天數：共 ${days} 天`,
-    `總金額：$${finalTot.toLocaleString()}`
+    `總金額：$${sum.toLocaleString()}`
   ];
   if (dep > 0) qLines.push(`押金：$${dep.toLocaleString()}`);
   addonItems.forEach(a => qLines.push(`${a.name}：$${a.cost.toLocaleString()}`));
+  if (inCny && r.notice_text) qLines.push(`\n${r.notice_text}`);
   quote = qLines.join("\n");
 
   updateMultiBar();
@@ -268,23 +270,18 @@ function calc() {
 
 function copyQuote() {
   if (!quote) return;
-  if (soldOut) { alert("⚠️ 該時段已無空車，無法複製單車報價！"); return; }
-  if (hasWarn && !confirm("⚠️ 目前有營業時間警示，確定仍要複製報價嗎？")) return;
-  navigator.clipboard?.writeText(quote).then(() => {
-    copyBtn.textContent = "✅ 已複製";
-    setTimeout(() => copyBtn.textContent = "📋 複製報價", 1500);
+  if (soldOut) return alert("此時段該車型已無空車，無法複製報價單！");
+  if (hasWarn && !confirm("目前試算時間或天數有違反門市規則的警告，確定仍要複製報價單嗎？")) return;
+  navigator.clipboard.writeText(quote).then(() => {
+    let o = copyBtn.textContent; copyBtn.textContent = "✅ 已複製！";
+    setTimeout(() => copyBtn.textContent = o, 1400);
   });
 }
+
 const toMs = (ds, ts) => new Date(`${ds}T${fmtT(ts)}:00`).getTime();
 const evSpan = ev => [toMs(ev.startYMD, ev.startTime), toMs(ev.endYMD, ev.endTime) + BUF];
-function normPlate(p) {
-  let s = String(p || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-  return (D.plate_alias && D.plate_alias[s]) || s;
-}
-function evMatches(ev, c) {
-  let code = codeOf(c), ep = normPlate(ev.plate);
-  return ep ? (D.plates[code] || []).includes(ep) : (ev.summary || "").toUpperCase().includes(code);
-}
+function normPlate(p) { let s = String(p || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase(); return (D.plate_alias && D.plate_alias[s]) || s; }
+function evMatches(ev, c) { let code = codeOf(c), ep = normPlate(ev.plate); return ep ? (D.plates[code] || []).includes(ep) : (ev.summary || "").toUpperCase().includes(code); }
 
 function checkStock() {
   if (!D) return;
@@ -308,14 +305,13 @@ function checkStock() {
 }
 
 function renderGantt() {
-  if (!D || typeof ganttTbl === "undefined") return;
+  if (!D) return;
   let s0 = gStart || sD.value, DAYS = 14, qS = toMs(sD.value, sT.value), qE = toMs(eD.value, eT.value);
   let dates = Array.from({ length: DAYS }, (_, i) => addDays(s0, i));
   let h = `<thead><tr><th class="g-car">車型</th><th class="g-plate">車牌</th>` +
     dates.map(ds => {
       let d = new Date(ds + "T12:00:00"), w = "日一二三四五六"[d.getDay()];
-      let t = dayType(ds);
-      let cls = t === "cny" ? "g-cny" : t === "hol" ? "g-hol" : t === "wknd" ? "g-wknd" : "";
+      let t = dayType(ds), cls = t === "cny" ? "g-cny" : t === "hol" ? "g-hol" : t === "wknd" ? "g-wknd" : "";
       let tag = t === "cny" ? "春節" : t === "hol" ? "連假" : ((D.wknd_hol || []).includes(ds) ? "(假)" : "");
       return `<th class="${cls}">${ds.slice(5)}<br>(${w})${tag ? `<br><span style="font-size:10px">${tag}</span>` : ""}</th>`;
     }).join("") + `</tr></thead><tbody>`;
@@ -342,184 +338,178 @@ function renderGantt() {
 }
 function shiftGantt(n) { gStart = addDays(gStart || sD.value, n); renderGantt(); }
 function resetGantt() { gStart = sD.value; renderGantt(); }
-
-function renderTbl() {
-  let thead = `<tr><th style="width:44px;text-align:center;">報價</th><th>級距</th><th>車型</th><th>排氣量/代碼</th><th>原價</th><th>平日</th><th>假日</th><th>連假</th><th>3天起</th><th>7天起</th><th>月租</th></tr>`;
-  let colOrder =;
-  let tbody = D.cars.map((c, idx) => {
-    let chkCell = `<td style="text-align:center;"><input type="checkbox" class="multi-chk" data-idx="${idx}" ${multiSel.has(idx) ? "checked" : ""} onchange="toggleMultiCar(${idx}, this.checked)" style="width:16px;height:16px;cursor:pointer;"></td>`;
-    let cells = colOrder.map(i => {
-      let v = c[i];
-      if (typeof v !== "number") return `<td>${v}</td>`;
-      if (!isAdmin) return `<td>$${v.toLocaleString()}</td>`;
-      return `<td><input type="number" step="50" value="${v}" style="width:68px;padding:3px 4px;font-size:13px;text-align:right" onchange="D.cars[${idx}][${i}]=Number(this.value);calc()"></td>`;
-    }).join("");
-    return `<tr style="cursor:pointer" onclick="if(event.target.tagName!=='INPUT'){car.value=${idx};calc();window.scrollTo({top:0,behavior:'smooth'})}">${chkCell}${cells}</tr>`;
-  }).join("");
-  let tableEl = tb.closest("table");
-  if (tableEl && tableEl.tHead) tableEl.tHead.innerHTML = thead;
-  tb.innerHTML = tbody;
-  updateMultiBar();
-}
 function toggleAdmin() {
   if (!isAdmin) {
-    let p = prompt("請輸入管理密碼：");
-    if (p === null) return;
-    if (!p.trim()) { alert("⚠️ 密碼不可為空！"); return; }
-    adminPwd = p.trim();
+    let pwd = prompt("請輸入管理員密碼以開啟編輯模式：");
+    if (pwd === null) return;
+    if (!pwd.trim()) return alert("密碼不可為空！");
+    adminPwd = pwd.trim();
   }
   isAdmin = !isAdmin;
   adminBox.style.display = isAdmin ? "block" : "none";
-  adminBtn.textContent = isAdmin ? "❌ 關閉管理模式" : "⚙️ 管理價格 / 連假";
+  adminBtn.textContent = isAdmin ? "✅ 退出管理" : "⚙️ 管理價格 / 連假";
   adminBtn.style.background = isAdmin ? "#475569" : "#d97706";
-  if (isAdmin) renderAdminDates();
-  renderTbl();
+  if (isAdmin) {
+    gasIn.value = gasUrl();
+    renderAdminDates();
+  }
+  renderPriceTable();
 }
 
 function renderAdminDates() {
-  if (!D) return;
-  D.wknd_hol = D.wknd_hol || [];
-  D.cny_rules = D.cny_rules || { closed_dates: [], early_close_dates: [], early_close_time: "17:00", periods: [] };
-  D.cny_rules.closed_dates = D.cny_rules.closed_dates || [];
-  D.cny_rules.early_close_dates = D.cny_rules.early_close_dates || [];
-
-  const tags = (arr, key, bg) => arr.sort().map(ds =>
-    `<span style="display:inline-flex;align-items:center;gap:4px;background:${bg};padding:3px 8px;border-radius:6px;font-size:12px;margin:2px;">${ds}<b style="cursor:pointer;color:#b91c1c" onclick="delDate('${key}','${ds}')">×</b></span>`
-  ).join("") || `<span style="color:#94a3b8;font-size:12px">尚無設定</span>`;
-
-  holTags.innerHTML = tags(D.hol, "hol", "#fee2e2");
-  wkndHolTags.innerHTML = tags(D.wknd_hol, "wknd_hol", "#fef3c7");
-  cnyTags.innerHTML = tags(D.cny, "cny", "#ffedd5");
-  closedTags.innerHTML = tags(D.cny_rules.closed_dates, "closed", "#e2e8f0");
-  earlyTags.innerHTML = tags(D.cny_rules.early_close_dates, "early", "#e0f2fe");
-  earlyTime.value = D.cny_rules.early_close_time || "17:00";
-
-  cnyTiers.innerHTML = (D.cny_rules.periods || []).map((p, pi) => `
-    <div style="background:#fff;border:1px solid #fed7aa;border-radius:8px;padding:8px;margin-bottom:6px;font-size:12px;">
-      <b>${p.label}</b>（${p.start} ~ ${p.end}）：
-      ${p.tiers.map((t, ti) => `滿${t.min_days}天 <input type="number" step="0.05" min="0.1" max="1" value="${t.rate}" style="width:54px;padding:2px 4px;font-size:12px" onchange="D.cny_rules.periods[${pi}].tiers[${ti}].rate=Number(this.value);calc()"> 折`).join(" ｜ ")}
-    </div>`).join("");
+  const renderTags = (boxId, arr, type) => {
+    let el = document.getElementById(boxId);
+    if (!el) return;
+    el.innerHTML = arr.map(ds =>
+      `<span class="d-tag ${type === "cny" ? "cny" : type === "wknd_hol" ? "wknd" : ""}">${ds}<button type="button" onclick="delDate('${type}','${ds}')">×</button></span>`
+    ).join("");
+  };
+  renderTags("holTags", D.hol, "hol");
+  renderTags("wkndHolTags", D.wknd_hol || [], "wknd_hol");
+  renderTags("cnyTags", D.cny, "cny");
 }
 
-function addDate(key) {
-  let inp = document.getElementById(key + "Inp"), v = inp.value;
-  if (!v) return;
-  let arr = key === "closed" ? D.cny_rules.closed_dates : key === "early" ? D.cny_rules.early_close_dates : D[key];
-  if (!arr.includes(v)) arr.push(v);
+function addDate(type) {
+  let inp = type === "hol" ? addHolIn : addCnyIn;
+  let ds = inp.value;
+  if (!ds) return;
+  if (!D[type].includes(ds)) {
+    D[type].push(ds);
+    D[type].sort();
+  }
   inp.value = "";
-  renderAdminDates(); calc(); renderGantt();
+  renderAdminDates();
+  calc();
 }
-function delDate(key, ds) {
-  if (key === "closed") D.cny_rules.closed_dates = D.cny_rules.closed_dates.filter(x => x !== ds);
-  else if (key === "early") D.cny_rules.early_close_dates = D.cny_rules.early_close_dates.filter(x => x !== ds);
-  else D[key] = D[key].filter(x => x !== ds);
-  renderAdminDates(); calc(); renderGantt();
+
+function delDate(type, ds) {
+  D[type] = (D[type] || []).filter(x => x !== ds);
+  renderAdminDates();
+  calc();
 }
 
 async function importGovCal() {
-  let yr = Number(govYear.value) || (new Date().getFullYear() + 1);
-  let btn = btnGovImport;
-  btn.disabled = true; btn.textContent = "⏳ 正在抓取行政院行事曆...";
+  let y = Number(govYearIn.value);
+  if (!y || y < 2025 || y > 2035) return alert("請輸入正確年份（2025~2035）");
+  let btn = importGovBtn, oldTxt = btn.textContent;
+  btn.disabled = true; btn.textContent = "⏳ 正在解析政府行事曆...";
   try {
-    let raw = [];
+    let list = null;
     try {
-      let r = await fetch(`https://jsdelivr.net{yr}.json`);
-      if (r.ok) {
-        let arr = await r.json();
-        raw = arr.filter(x => x.isHoliday).map(x => ({
+      let res = await fetch(`https://jsdelivr.net{y}.json`);
+      if (res.ok) {
+        let raw = await res.json();
+        list = raw.filter(x => x.isHoliday).map(x => ({
           ds: `${x.date.slice(0, 4)}-${x.date.slice(4, 6)}-${x.date.slice(6, 8)}`,
           desc: x.description || ""
         }));
       }
     } catch (e) {}
-    if (!raw.length && yr === 2027) raw = GOV_2027;
-    if (!raw.length) throw new Error(`尚無 ${yr} 年行事曆資料，請確認年份或手動新增日期`);
 
-    let holSet = new Set(raw.map(x => x.ds));
-    let newCny = [], newHol = [], newSingleHol = [];
+    if (!list && y === 2027) list = GOV_2027;
+    if (!list || !list.length) throw new Error(`無法取得 ${y} 年政府行事曆（可能尚未公布）`);
 
-    let visited = new Set();
-    raw.forEach(item => {
-      if (visited.has(item.ds)) return;
-      let grp = [item];
-      visited.add(item.ds);
-      let prev = addDays(item.ds, -1);
-      while (holSet.has(prev) && !visited.has(prev)) {
-        grp.unshift(raw.find(x => x.ds === prev));
-        visited.add(prev);
-        prev = addDays(prev, -1);
-      }
-      let next = addDays(item.ds, 1);
-      while (holSet.has(next) && !visited.has(next)) {
-        grp.push(raw.find(x => x.ds === next));
-        visited.add(next);
-        next = addDays(next, 1);
-      }
+    let holSet = new Set(list.map(x => x.ds));
+    let descMap = {};
+    list.forEach(x => { descMap[x.ds] = x.desc; });
 
-      let isCnyGrp = grp.some(x => /除夕|春節|初一|初二|初三|初四|初五/.test(x.desc));
-      let hasNamed = grp.some(x => x.desc && x.desc !== "周末" && !x.desc.includes("例假"));
+    let sorted = [...holSet].sort();
+    let visited = new Set(), cnyDates = new Set(), holDates = new Set(), singleHolDates = new Set();
 
-      if (isCnyGrp) {
-        let first = grp[0].ds;
-        [addDays(first, -2), addDays(first, -1), ...grp.map(x => x.ds)].forEach(d => newCny.push(d));
-      } else if (hasNamed && grp.length >= 3) {
-        let first = grp[0].ds;
-        [addDays(first, -1), ...grp.map(x => x.ds)].forEach(d => newHol.push(d));
-      } else if (hasNamed && grp.length === 1) {
-        let d = grp[0].ds, dow = new Date(d + "T12:00:00").getDay();
+    for (let ds of sorted) {
+      if (visited.has(ds)) continue;
+      let grp = [ds], cur = ds;
+      while (holSet.has(addDays(cur, 1))) { cur = addDays(cur, 1); grp.push(cur); }
+      grp.forEach(d => visited.add(d));
+
+      let isCny = grp.some(d => /除夕|春節|初一|初二|初三|初四|初五/.test(descMap[d] || ""));
+      let hasHolidayName = grp.some(d => (descMap[d] || "") !== "" && (descMap[d] || "") !== "周末");
+
+      if (isCny) {
+        cnyDates.add(addDays(grp[0], -2));
+        cnyDates.add(addDays(grp[0], -1));
+        grp.forEach(d => cnyDates.add(d));
+      } else if (grp.length >= 2 && hasHolidayName) {
+        holDates.add(addDays(grp[0], -1));
+        grp.forEach(d => holDates.add(d));
+      } else if (grp.length === 1 && hasHolidayName) {
+        let dow = new Date(ds + "T12:00:00").getDay();
         if (dow === 2) {
-          [addDays(d, -4), addDays(d, -3), addDays(d, -2), addDays(d, -1), d].forEach(x => newHol.push(x));
+          [-4, -3, -2, -1, 0].forEach(offset => holDates.add(addDays(ds, offset)));
         } else if (dow === 4) {
-          [addDays(d, -1), d, addDays(d, 1), addDays(d, 2), addDays(d, 3)].forEach(x => newHol.push(x));
-        } else if (dow === 3) {
-          [addDays(d, -1), d].forEach(x => newSingleHol.push(x));
+          [-1, 0, 1, 2, 3].forEach(offset => holDates.add(addDays(ds, offset)));
+        } else if (dow >= 1 && dow <= 4) {
+          singleHolDates.add(addDays(ds, -1));
+          singleHolDates.add(ds);
         }
       }
-    });
-
-    newCny = [...new Set(newCny)].sort();
-    newHol = [...new Set(newHol)].filter(d => !newCny.includes(d)).sort();
-    newSingleHol = [...new Set(newSingleHol)].filter(d => !newCny.includes(d) && !newHol.includes(d)).sort();
-
-    let msg = `✅ 成功解析 ${yr} 年政府行事曆！\n\n` +
-      `🧨 春節期間（含除夕前2天）：共 ${newCny.length} 天\n   (${newCny[0] || ""} ~ ${newCny[newCny.length - 1] || ""})\n` +
-      `🏮 連假期間（含前1天T-1及請一休四）：共 ${newHol.length} 天\n   (${newHol.join(", ") || "無"})\n` +
-      `📅 孤島單日國定假日（當日＋前1天算假日價）：共 ${newSingleHol.length} 天\n   (${newSingleHol.join(", ") || "無"})\n\n` +
-      `按「確定」將以上日期合併匯入（不會更動任何公休或提早打烊時間），匯入後請記得按「💾 儲存並發布更新」！`;
-
-    if (confirm(msg)) {
-      D.cny = [...new Set([...D.cny, ...newCny])].sort();
-      D.hol = [...new Set([...D.hol, ...newHol])].sort();
-      D.wknd_hol = [...new Set([...(D.wknd_hol || []), ...newSingleHol])].sort();
-      renderAdminDates(); calc(); renderGantt();
-      alert("✅ 已匯入至畫面！請確認無誤後點擊「💾 儲存並發布更新」寫入雲端。");
     }
-  } catch (err) {
-    alert("❌ 匯入失敗：" + err.message);
+
+    D.wknd_hol = D.wknd_hol || [];
+    let addCny = [...cnyDates].filter(d => !D.cny.includes(d)).sort();
+    let addHol = [...holDates].filter(d => !cnyDates.has(d) && !D.hol.includes(d)).sort();
+    let addSingle = [...singleHolDates].filter(d => !cnyDates.has(d) && !holDates.has(d) && !D.wknd_hol.includes(d)).sort();
+
+    if (!addCny.length && !addHol.length && !addSingle.length) {
+      alert(`✅ ${y} 年政府行事曆已全數在清單中，無需重複匯入！`);
+      return;
+    }
+
+    let msg = `偵測到 ${y} 年行事曆可匯入項目：\n\n` +
+      `🧨 春節（含除夕前2天 T-2）：${addCny.length} 天\n${addCny.join(", ") || "無"}\n\n` +
+      `🏮 連假（含前1天 T-1 與請一休四串接）：${addHol.length} 天\n${addHol.join(", ") || "無"}\n\n` +
+      `📅 單日國定假日（含前1天 T-1 算假日價）：${addSingle.length} 天\n${addSingle.join(", ") || "無"}\n\n` +
+      `確定要自動匯入並套用嗎？（不會更動特殊營業時間，匯入後請記得按「儲存並發布更新」）`;
+
+    if (!confirm(msg)) return;
+
+    D.cny = [...new Set([...D.cny, ...addCny])].sort();
+    D.hol = [...new Set([...D.hol, ...addHol])].filter(d => !D.cny.includes(d)).sort();
+    D.wknd_hol = [...new Set([...D.wknd_hol, ...addSingle])].filter(d => !D.cny.includes(d) && !D.hol.includes(d)).sort();
+
+    renderAdminDates();
+    calc();
+    alert(`✅ 已成功匯入 ${y} 年行事曆！請確認無誤後點擊「💾 儲存並發布更新」寫入雲端。`);
+  } catch (e) {
+    alert("❌ 匯入失敗：" + e.message);
   } finally {
-    btn.disabled = false; btn.textContent = "🔄 自動匯入政府行事曆 (T-1/T-2)";
+    btn.disabled = false; btn.textContent = oldTxt;
   }
 }
 
-async function saveConfig() {
-  let p = prompt("請再次輸入管理密碼以確認儲存並發布更新：", adminPwd || "");
-  if (p === null) return;
-  if (!p.trim()) { alert("⚠️ 密碼不可為空！"); return; }
-  adminPwd = p.trim();
-  btnSave.disabled = true; btnSave.textContent = "⏳ 儲存中...";
+async function saveAdmin() {
+  let url = gasIn.value.trim();
+  if (!url || !url.includes("/macros/")) return alert("請填入正確的 Google Apps Script Web App 網址！");
+  let pwd = prompt("請再次輸入管理員密碼以確認儲存並發布更新：", adminPwd);
+  if (pwd === null) return;
+  if (!pwd.trim()) return alert("密碼不可為空！");
+  adminPwd = pwd.trim();
+
+  document.querySelectorAll(".num-in").forEach(el => {
+    let r = Number(el.dataset.r), c = Number(el.dataset.c), v = Number(el.value);
+    if (!isNaN(v)) D.cars[r][c] = v;
+  });
+  D.gas_url = url;
+
+  let oldTxt = saveBtn.textContent;
+  saveBtn.disabled = true; saveBtn.textContent = "⏳ 儲存發布中...";
   try {
-    let res = await fetch(gasUrl(), {
+    let res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ action: "saveConfig", password: adminPwd, config: D })
     });
     let j = await res.json();
     if (j.error) throw new Error(j.error);
+    srcBadge.textContent = "● 雲端最新價格";
+    srcBadge.style.color = "#15803d";
     alert("✅ 儲存成功！所有裝置重新整理後將立即套用最新價格與連假設定。");
+    toggleAdmin();
+    calc();
   } catch (e) {
     alert("❌ 儲存失敗：" + e.message);
   } finally {
-    btnSave.disabled = false; btnSave.textContent = "💾 儲存並發布更新";
+    saveBtn.disabled = false; saveBtn.textContent = oldTxt;
   }
 }
 
@@ -532,28 +522,31 @@ async function init() {
   gStart = sD.value;
   car.innerHTML = D.cars.map((c, i) => `<option value="${i}">${c[1]}</option>`).join("");
   initAddonBar();
-  renderTbl();
+  renderPriceTable();
   calc();
-  renderGantt();
 
-  fetch(`${gasUrl()}?action=getConfig&t=${Date.now()}`).then(r => r.json()).then(cr => {
-    if (cr && cr.config && cr.config.cars) {
-      D = cr.config;
+  try {
+    let r = await (await fetch(`${gasUrl()}?action=getConfig&t=${Date.now()}`)).json();
+    if (r.config && r.config.cars) {
+      D = r.config;
       srcBadge.textContent = "● 雲端最新價格";
       srcBadge.style.color = "#15803d";
       car.innerHTML = D.cars.map((c, i) => `<option value="${i}">${c[1]}</option>`).join("");
-      renderTbl(); calc(); renderGantt();
+      renderPriceTable();
+      calc();
     }
-  }).catch(() => {});
+  } catch (e) {}
 
-  fetch(`${gasUrl()}?t=${Date.now()}`).then(r => r.json()).then(r => {
+  try {
+    let r = await (await fetch(`${gasUrl()}?t=${Date.now()}`)).json();
     EV = r.events || [];
     calStat.textContent = `● 已同步 (${EV.length}筆預約)`;
     calStat.style.color = "#15803d";
     checkStock(); renderGantt();
-  }).catch(() => {
+  } catch (e) {
     calStat.textContent = "● 離線模式";
     calStat.style.color = "#b45309";
-  });
+    renderGantt();
+  }
 }
 init();
