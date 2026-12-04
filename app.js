@@ -1,7 +1,8 @@
 let D=null, EV=[], gStart=null, quote="", hasWarn=false, soldOut=false;
 const BUF_MS=2*36e5; // 還車後 2 小時清潔整備緩衝
-const DEF_GAS="https://script.google.com/macros/s/AKfycbwNxd1BkqOeH5FQOqA3biPO-Dg7O51-Df9LrjE5Xj4eHd9ZUf8hn2x1srfDAPEaw5xvAg/exec";
+const DEF_GAS="https://google.com";
 const fmt=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const fmtT=t=>{ let s=String(t||"0000").replace(":","").padStart(4,"0"); return `${s.slice(0,2)}:${s.slice(2,4)}`; };
 const codeOf=c=>c[2].split("/")[1]||c[2];
 const dayType=ds=>D.cny.includes(ds)?"cny":D.hol.includes(ds)?"hol":[0,5,6].includes(new Date(ds+"T12:00:00").getDay())?"wknd":"wkdy";
 
@@ -122,14 +123,16 @@ fetch("price.json?v="+Date.now()).then(r=>r.json()).then(async data=>{
   try{
     let raw=await (await fetch(gasUrl)).json(), list=Array.isArray(raw)?raw:(raw.events||raw.data||[]);
     EV=list.map(v=>{
-      let t=v.title||v.summary||"", c=v.customer||t;
-      if(/取消/.test(t)||/取消/.test(c)) return null;
-      let m=(v.plate||t).toUpperCase().match(/[A-Z]{2,3}-?\d{4}/);
-      if(!m) return null;
-      let plate=D.plate_alias?.[m[0].replace("-","")]||m[0].replace("-",""), s=new Date(v.start), e=new Date(v.end);
+      let c=String(v.customer||v.title||""), desc=String(v.description||"");
+      if(/取消|驗車|看診|生日/.test(c)) return null;
+      let rawP=String(v.plate||c).toUpperCase().replace("-","");
+      let plate=D.plate_alias?.[rawP]||rawP;
+      if(!plate||!v.startYMD||!v.endYMD) return null;
+      let sT=fmtT(v.startTime), eT=fmtT(v.endTime);
+      let s=new Date(`${v.startYMD}T${sT}:00`), e=new Date(`${v.endYMD}T${eT}:00`);
       if(isNaN(s)||isNaN(e)) return null;
       let eb=new Date(+e+BUF_MS);
-      return {plate,c,s,e,eb,sD:fmt(s),sT:s.toTimeString().slice(0,5),eD:fmt(e),eT:e.toTimeString().slice(0,5),ebT:eb.toTimeString().slice(0,5)};
+      return {plate,c,s,e,eb,sD:v.startYMD,sT,eD:v.endYMD,eT,ebT:eb.toTimeString().slice(0,5)};
     }).filter(Boolean);
     syncStat.textContent=`(已同步 ${EV.length} 筆有效排程)`;
     calc();
