@@ -16,7 +16,6 @@ const isLuxCar = c => Boolean(c && String(c[0]).startsWith("豪華"));
 const dayType = ds => D.cny.includes(ds) ? "cny" : D.hol.includes(ds) ? "hol" : ((D.wknd_hol || []).includes(ds) || [0, 5, 6].includes(new Date(ds + "T12:00:00").getDay())) ? "wknd" : "wkdy";
 const gasUrl = () => (D?.gas_url && D.gas_url.includes("/macros/")) ? D.gas_url : DEF_GAS;
 
-// 內建中華民國116年（2027年）行政院正式公布假日備援表
 const GOV_2027 = [
   { ds: "2027-01-01", desc: "中華民國開國紀念日" },
   { ds: "2027-02-05", desc: "農曆除夕" }, { ds: "2027-02-06", desc: "春節初一" }, { ds: "2027-02-07", desc: "春節初二" },
@@ -24,12 +23,9 @@ const GOV_2027 = [
   { ds: "2027-02-27", desc: "周末" }, { ds: "2027-02-28", desc: "和平紀念日" }, { ds: "2027-03-01", desc: "和平紀念日補假" },
   { ds: "2027-04-03", desc: "周末" }, { ds: "2027-04-04", desc: "兒童節" }, { ds: "2027-04-05", desc: "民族掃墓節" }, { ds: "2027-04-06", desc: "兒童節補假" },
   { ds: "2027-05-01", desc: "勞動節" }, { ds: "2027-05-02", desc: "周末" },
-  { ds: "2027-06-09", desc: "端午節" },
-  { ds: "2027-09-15", desc: "中秋節" },
-  { ds: "2027-09-28", desc: "教師節" },
+  { ds: "2027-06-09", desc: "端午節" }, { ds: "2027-09-15", desc: "中秋節" }, { ds: "2027-09-28", desc: "教師節" },
   { ds: "2027-10-09", desc: "周末" }, { ds: "2027-10-10", desc: "國慶日" }, { ds: "2027-10-11", desc: "國慶日補假" },
-  { ds: "2027-10-25", desc: "臺灣光復暨金門古寧頭大捷紀念日" },
-  { ds: "2027-12-25", desc: "行憲紀念日" }
+  { ds: "2027-10-25", desc: "臺灣光復暨金門古寧頭大捷紀念日" }, { ds: "2027-12-25", desc: "行憲紀念日" }
 ];
 
 function cnyDisc(days) {
@@ -47,22 +43,16 @@ function chkHr(ds, ts, lbl) {
 }
 
 function initAddonBar() {
-  if (document.getElementById("addonBar") || typeof car === "undefined") return;
-  let target = typeof stockMsg !== "undefined" ? stockMsg : car.parentElement?.parentElement;
-  if (!target || !target.parentNode) return;
-  let box = document.createElement("div");
-  box.id = "addonBar";
-  box.style.cssText = "margin:10px 0;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;";
+  let box = document.getElementById("addonBar");
+  if (!box) return;
   box.innerHTML = `<span style="font-weight:700;color:#475569;">➕ 加購項目：</span>` + ADDONS.map(a =>
     `<label id="lbl_addon_${a.id}" style="display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer;font-weight:500;color:#1e293b;">
       <input type="checkbox" id="addon_${a.id}" onchange="calc()" style="width:15px;height:15px;cursor:pointer;">
       <span>${a.name} ($${a.rate}/天${a.maxDays < 999 ? `，上限${a.maxDays}天` : ""})</span>
     </label>`
   ).join("");
-  target.parentNode.insertBefore(box, target);
 }
 
-// 依據上方主選車型與下方多車勾選狀態，智慧決定「安心服務」是否反灰鎖定
 function syncSafeAddonState() {
   if (!D) return;
   let selectedIdx = [...new Set([Number(car.value), ...multiSel])];
@@ -74,10 +64,10 @@ function syncSafeAddonState() {
     if (!chk) return;
     if (!hasNormalCar) {
       chk.disabled = true;
-      if (lbl) { lbl.style.opacity = "0.45"; lbl.title = "目前所選皆為豪華車系，不附安心服務"; }
+      if (lbl) lbl.style.opacity = "0.45";
     } else {
       chk.disabled = false;
-      if (lbl) { lbl.style.opacity = "1"; lbl.title = ""; }
+      if (lbl) lbl.style.opacity = "1";
     }
   });
 }
@@ -89,8 +79,7 @@ function getSelectedAddons(days, isSingleLux) {
     let chk = document.getElementById(`addon_${a.id}`);
     if (!chk || chk.disabled || !chk.checked) return;
     if (a.noLux && isSingleLux) return;
-    let billDays = Math.min(days, a.maxDays);
-    items.push({ name: a.name, cost: billDays * a.rate, noLux: Boolean(a.noLux) });
+    items.push({ name: a.name, cost: Math.min(days, a.maxDays) * a.rate, noLux: Boolean(a.noLux) });
   });
   return items;
 }
@@ -110,7 +99,7 @@ function clearMultiSel() {
 }
 function updateMultiBar() {
   let bar = document.getElementById("multiBar");
-  let refBtn = typeof copyBtn !== "undefined" ? copyBtn : document.querySelector("button[onclick*='copy']");
+  let refBtn = typeof copyBtn !== "undefined" ? copyBtn : null;
   if (!refBtn || !refBtn.parentNode) return;
   if (!bar) {
     bar = document.createElement("span");
@@ -308,7 +297,7 @@ function checkStock() {
   });
   let free = all.filter(p => !busy.has(p)), rem = Math.max(0, free.length - unknown);
   soldOut = rem === 0;
-  if (typeof copyBtn !== "undefined") copyBtn.style.display = soldOut ? "none" : "inline-block";
+  copyBtn.style.display = soldOut ? "none" : "inline-block";
   stockMsg.style.display = "block";
   stockMsg.className = "stock-msg " + (rem ? "stock-ok" : "stock-no");
   stockMsg.innerHTML = rem
@@ -320,12 +309,12 @@ function renderGantt() {
   if (!D) return;
   let s0 = gStart || sD.value, DAYS = 14, qS = toMs(sD.value, sT.value), qE = toMs(eD.value, eT.value);
   let dates = Array.from({ length: DAYS }, (_, i) => addDays(s0, i));
-  let h = `<thead><tr><th class="sticky-col" style="min-width:130px;text-align:left;background:#1e3a5f">車型 / 車牌</th>` +
+  let h = `<tr><th class="sticky-col" style="min-width:130px;text-align:left;background:#1e3a5f">車型 / 車牌</th>` +
     dates.map(ds => {
       let d = new Date(ds + "T12:00:00"), w = "日一二三四五六"[d.getDay()];
       let cls = (dayType(ds) === "hol" || dayType(ds) === "cny") ? "g-hol" : dayType(ds) === "wknd" ? "g-wknd" : "";
       return `<th class="${cls}" style="min-width:64px">${ds.slice(5)}<br>(${w})</th>`;
-    }).join("") + `</tr></thead><tbody>`;
+    }).join("") + `</tr>`;
   let rows = "";
   D.cars.forEach(c => {
     let code = codeOf(c), ps = D.plates[code] || [];
@@ -342,8 +331,8 @@ function renderGantt() {
         }).join("") + `</tr>`;
     });
   });
-  ganttTbl.innerHTML = h + rows + `</tbody>`;
-  if (typeof gRange !== "undefined") gRange.textContent = `${dates[0]} ~ ${dates[DAYS - 1]}`;
+  gantt.innerHTML = h + rows;
+  gRange.textContent = `${dates[0]} ~ ${dates[DAYS - 1]}`;
 }
 function shiftGantt(n) { gStart = addDays(gStart || sD.value, n); renderGantt(); }
 function resetGantt() { gStart = sD.value; renderGantt(); }
@@ -528,40 +517,41 @@ async function saveConfig() {
 
 async function init() {
   D = await (await fetch("price.json?v=" + Date.now())).json();
-  try {
-    let cr = await (await fetch(`${gasUrl()}?action=getConfig&t=${Date.now()}`)).json();
-    if (cr && cr.config && cr.config.cars) {
-      D = cr.config;
-      if (typeof srcBadge !== "undefined") {
-        srcBadge.textContent = "● 雲端最新價格";
-        srcBadge.style.color = "#15803d";
-      }
-    }
-  } catch (e) {}
 
   let n = new Date(), tmr = new Date(n.getTime() + 864e5);
   sD.value = fmt(n); eD.value = fmt(tmr);
   sT.value = eT.value = "10:00";
   gStart = sD.value;
-  car.innerHTML = D.cars.map((c, i) => `<option value="${i}">${c[1]} (${c[2]})</option>`).join("");
+  car.innerHTML = D.cars.map((c, i) => `<option value="${i}">${c[1]}</option>`).join("");
   initAddonBar();
   renderTbl();
   calc();
+  renderGantt();
 
-  try {
-    let r = await (await fetch(`${gasUrl()}?t=${Date.now()}`)).json();
-    EV = r.events || [];
-    if (typeof calStat !== "undefined") {
-      calStat.textContent = `● 已同步 (${EV.length}筆預約)`;
-      calStat.style.color = "#15803d";
-    }
-    checkStock(); renderGantt();
-  } catch (e) {
-    if (typeof calStat !== "undefined") {
-      calStat.textContent = "● 離線模式";
-      calStat.style.color = "#b45309";
-    }
-    renderGantt();
+  if (!gasUrl().includes("/macros/")) {
+    calStat.textContent = "● 未設定 GAS 網址";
+    calStat.style.color = "#b45309";
+    return;
   }
+
+  fetch(`${gasUrl()}?action=getConfig&t=${Date.now()}`).then(r => r.json()).then(cr => {
+    if (cr && cr.config && cr.config.cars) {
+      D = cr.config;
+      srcBadge.textContent = "● 雲端最新價格";
+      srcBadge.style.color = "#15803d";
+      car.innerHTML = D.cars.map((c, i) => `<option value="${i}">${c[1]}</option>`).join("");
+      renderTbl(); calc(); renderGantt();
+    }
+  }).catch(() => {});
+
+  fetch(`${gasUrl()}?t=${Date.now()}`).then(r => r.json()).then(r => {
+    EV = r.events || [];
+    calStat.textContent = `● 已同步 (${EV.length}筆預約)`;
+    calStat.style.color = "#15803d";
+    checkStock(); renderGantt();
+  }).catch(() => {
+    calStat.textContent = "● 離線模式";
+    calStat.style.color = "#b45309";
+  });
 }
 init();
