@@ -31,7 +31,7 @@
     <div class="r"><div id="det" style="font-size:.88rem"></div><div><span class="p" id="tot">$0</span> <button onclick="cp()">複製報價</button></div></div>
     <div id="warnBox" class="warn" style="display:none"></div>
   </div>
-  <div class="b" style="overflow-x:auto"><table><thead><tr><th>級距</th><th>廠牌/車款</th><th>排氣/代號</th><th>平日</th><th>假日</th><th>連假</th><th>春節</th><th>3天起</th><th>7天起</th><th>月租</th></tr></thead><tbody id="tb"></tbody></table></div>
+  <div class="b" style="overflow-x:auto"><table><thead><tr><th>級距</th><th>廠牌/車款</th><th>排氣/代號</th><th>原價</th><th>平日</th><th>假日</th><th>連假</th><th>3天起</th><th>7天起</th><th>月租</th></tr></thead><tbody id="tb"></tbody></table></div>
   <div class="b" style="font-size:.8rem;color:#475569"><b>注意事項：</b>每日限駛 400km（超額$5/km）：VS/YS/YC/BYC/ECC/ST5/ST7（附有自負額$3萬丙式車體險）｜限駛 300km（超額$10/km）：ES/CW/AF/VT（附有自負額$5萬丙式車體險）。全車系不附安心服務；台灣人吉時保、外國人加KLOOK保險；長天期優惠不適用連假與春節。</div>
 </div>
 <script>
@@ -44,7 +44,7 @@ fetch("price.json?t="+Date.now()).then(r=>r.json()).then(d=>{
   }
   D.cars.forEach((c,i)=>{
     car.innerHTML+=`<option value="${i}">${c[1]}</option>`;
-    tb.innerHTML+=`<tr onclick="car.value=${i};calc()"><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td><td>$${c[3]}</td><td>$${c[4]}</td><td>$${c[5]}</td><td>$${c[6]}</td><td>$${c[7]}</td><td>$${c[8]}</td><td>$${c[9].toLocaleString()}</td></tr>`;
+    tb.innerHTML+=`<tr onclick="car.value=${i};calc()"><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td><td>$${c[6]}</td><td>$${c[3]}</td><td>$${c[4]}</td><td>$${c[5]}</td><td>$${c[7]}</td><td>$${c[8]}</td><td>$${c[9].toLocaleString()}</td></tr>`;
   });
   let t=new Date(); sD.value=fmt(t); t.setDate(t.getDate()+1); eD.value=fmt(t);
   [car,sD,sT,eD,eT].forEach(e=>e.onchange=calc); calc();
