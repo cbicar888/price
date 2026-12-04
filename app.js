@@ -9,7 +9,8 @@ const dayType = ds => D.cny.includes(ds) ? "cny" : D.hol.includes(ds) ? "hol" : 
 function cnyDisc(days) {
   let now = fmt(new Date()), p = (D.cny_rules?.periods || []).find(x => now >= x.start && now <= x.end);
   let t = p && [...p.tiers].sort((a, b) => b.min_days - a.min_days).find(x => days >= x.min_days);
-  return t ? { rate: t.rate, label: `${p.label} ${Math.round(t.rate * 100)}折` } : { rate: 1, label: "" };
+  let pct = t ? Math.round(t.rate * 100) : 100;
+  return t ? { rate: t.rate, label: `${p.label} ${pct % 10 === 0 ? pct / 10 : pct}折` } : { rate: 1, label: "" };
 }
 
 function chkHr(ds, ts, lbl) {
@@ -58,7 +59,7 @@ function calc() {
   hasWarn = warns.length > 0;
   warnBox.innerHTML = hasWarn ? "⚠️ <strong>提醒事項：</strong><br>• " + warns.join("<br>• ") : "";
   warnBox.style.display = hasWarn ? "block" : "none";
-  copyBtn.style.display = "inline-block";
+  copyBtn.style.display = soldOut ? "none" : "inline-block";
 
   let parts = (!sp && days >= 7) ? [`7天以上優惠價($${c[8].toLocaleString()}/日)`]
             : (!sp && days >= 3) ? [`3天以上優惠價($${c[7].toLocaleString()}/日)`]
@@ -74,7 +75,7 @@ function calc() {
 }
 
 function cp() {
-  if (soldOut && !confirm("該車型此時段目前庫存已滿，確定仍要複製報價嗎？")) return;
+  if (soldOut) return alert("該車型此時段已無空車，無法複製報價！");
   if (hasWarn && !confirm("目前試算時間或天數有違反門市規則的警告，確定仍要複製報價嗎？")) return;
   navigator.clipboard.writeText(quote).then(() => { let o = copyBtn.textContent; copyBtn.textContent = "已複製！"; setTimeout(() => copyBtn.textContent = o, 1200); });
 }
