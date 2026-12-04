@@ -69,7 +69,17 @@ function updateMultiBar() {
   `;
 }
 
+function getDepositText(c, days) {
+  let dep = [];
+  if (days === 30) dep.push(`租滿一個月押一個月押金 ($${c[9].toLocaleString()})`);
+  if (/alphard/i.test(c[1])) dep.push("Alphard 押金 $20,000");
+  return dep.join("；");
+}
+
 function calcCarTotal(c, days, cnt, hasCny, disc) {
+  if (!hasCny && days === 30 && c[9] > 0) {
+    return c[9];
+  }
   let normDays = cnt.wkdy + cnt.wknd;
   let longU = !hasCny ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
   let cnyU = Math.round(c[6] * disc.rate);
@@ -89,7 +99,8 @@ function cpMulti() {
   let lines = [...multiSel].sort((a, b) => a - b).map(idx => {
     let c = D.cars[idx];
     let sum = calcCarTotal(c, days, cnt, hasCny, disc);
-    return `• ${c[1]}：$${sum.toLocaleString()}`;
+    let dep = getDepositText(c, days);
+    return `• ${c[1]}：$${sum.toLocaleString()}${dep ? `（${dep}）` : ""}`;
   });
 
   let multiQuote = [
@@ -332,8 +343,9 @@ function calc() {
     cnyBanner.style.display = "block";
   } else cnyBanner.style.display = "none";
 
+  let isMonthly = !hasCny && days === 30 && c[9] > 0;
   let normDays = cnt.wkdy + cnt.wknd;
-  let longU = !hasCny ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
+  let longU = !hasCny && !isMonthly ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
   let cnyU = Math.round(c[6] * disc.rate);
   let sum = calcCarTotal(c, days, cnt, hasCny, disc);
 
@@ -354,21 +366,33 @@ function calc() {
   warnBox.style.display = hasWarn ? "block" : "none";
   copyBtn.style.display = soldOut ? "none" : "inline-block";
 
-  let parts = [
-    ...(longU && normDays ? [`${days >= 7 ? "7" : "3"}天起優惠${normDays}天($${longU.toLocaleString()})`] : [
-      cnt.wkdy && `平日${cnt.wkdy}天($${c[3].toLocaleString()})`,
-      cnt.wknd && `假日${cnt.wknd}天($${c[4].toLocaleString()})`
-    ]),
-    cnt.hol && `連假${cnt.hol}天($${c[5].toLocaleString()})`,
-    cnt.cny && `春節${cnt.cny}天($${cnyU.toLocaleString()}${disc.label ? `・${disc.label}` : ""})`
-  ].filter(Boolean);
+  let parts = isMonthly
+    ? [`月租優惠方案 30 天($${c[9].toLocaleString()})`]
+    : [
+        ...(longU && normDays ? [`${days >= 7 ? "7" : "3"}天起優惠${normDays}天($${longU.toLocaleString()})`] : [
+          cnt.wkdy && `平日${cnt.wkdy}天($${c[3].toLocaleString()})`,
+          cnt.wknd && `假日${cnt.wknd}天($${c[4].toLocaleString()})`
+        ]),
+        cnt.hol && `連假${cnt.hol}天($${c[5].toLocaleString()})`,
+        cnt.cny && `春節${cnt.cny}天($${cnyU.toLocaleString()}${disc.label ? `・${disc.label}` : ""})`
+      ].filter(Boolean);
 
+  let dep = getDepositText(c, days);
   let ins = `限駛${c[10] || (isLux ? 300 : 400)}km/日(超額$${c[11] || (isLux ? 10 : 5)}/km)｜附自負額$${isLux ? "5萬" : "3萬"}丙式車體險${isLux ? "（不附安心服務；本國籍提供吉時保、外籍加購 KLOOK 保險）" : ""}`;
 
   desc.innerHTML = `${c[1]} ｜ 共 ${days} 天 <small style="font-weight:400;color:#64748b">(總計 ${hrs} 小時)</small>`;
-  det.innerHTML = `${parts.join(" ＋ ")}<br><span style="color:#475569">${ins}</span>`;
+  det.innerHTML = `${parts.join(" ＋ ")}${dep ? `<br><strong style="color:#b45309">💰 ${dep}</strong>` : ""}<br><span style="color:#475569">${ins}</span>`;
   tot.textContent = `$${sum.toLocaleString()}`;
-  quote = ["【租車報價單】", `車型：${c[1]}`, `取車：${sD.value} ${sT.value}`, `還車：${eD.value} ${eT.value}`, `天數：共 ${days} 天`, `總金額：$${sum.toLocaleString()}`, inCny && r?.notice_text].filter(Boolean).join("\n");
+  quote = [
+    "【租車報價單】",
+    `車型：${c[1]}`,
+    `取車：${sD.value} ${sT.value}`,
+    `還車：${eD.value} ${eT.value}`,
+    `天數：共 ${days} 天`,
+    `總金額：$${sum.toLocaleString()}`,
+    dep && `押金說明：${dep}`,
+    inCny && r?.notice_text
+  ].filter(Boolean).join("\n");
   renderGantt();
 }
 
