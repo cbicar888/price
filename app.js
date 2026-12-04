@@ -1,5 +1,5 @@
 let D = null, EV = [], gStart = null, lastSD = "", quote = "", hasWarn = false, soldOut = false, isAdmin = false, adminPwd = "", multiSel = new Set();
-const BUF = 2 * 36e5, DEF_GAS = "https://google.com";
+const BUF = 2 * 36e5, DEF_GAS = "https://script.google.com/macros/s/AKfycbwNxd1BkqOeH5FQOqA3biPO-Dg7O51-Df9LrjE5Xj4eHd9ZUf8hn2x1srfDAPEaw5xvAg/exec";
 const ADDONS = [
   { id: "seat", name: "安全座椅", rate: 150, maxDays: 999 },
   { id: "booster", name: "增高座椅", rate: 100, maxDays: 999 },
@@ -535,12 +535,6 @@ async function init() {
   renderTbl();
   calc();
   renderGantt();
-
-  if (!gasUrl().includes("/macros/")) {
-    calStat.textContent = "● 未設定 GAS 網址";
-    calStat.style.color = "#b45309";
-    return;
-  }
 
   fetch(`${gasUrl()}?action=getConfig&t=${Date.now()}`).then(r => r.json()).then(cr => {
     if (cr && cr.config && cr.config.cars) {
