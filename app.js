@@ -281,7 +281,7 @@ function calc() {
   desc.innerHTML = `${c[1]} ｜ 共 ${days} 天 <small style="font-weight:400;color:#64748b">(總計 ${hrs} 小時)</small>`;
   det.innerHTML = `${parts.join(" ＋ ")}<br><span style="color:#475569">${ins}</span>`;
   tot.textContent = `$${sum.toLocaleString()}`;
-  quote = ["【租車報價單】", `車型：${c[1]}`, `取車：${sD.value} ${sT.value}`, `還車：${eD.value} ${eT.value}`, `天數：共 ${days} 天（${parts.join("＋")}）`, `總金額：$${sum.toLocaleString()}`, `方案內容：${ins}`, inCny && r?.notice_text].filter(Boolean).join("\n");
+  quote = ["【租車報價單】", `車型：${c[1]}`, `取車：${sD.value} ${sT.value}`, `還車：${eD.value} ${eT.value}`, `天數：共 ${days} 天`, `總金額：$${sum.toLocaleString()}`, inCny && r?.notice_text].filter(Boolean).join("\n");
   renderGantt();
 }
 
