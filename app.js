@@ -1,5 +1,6 @@
 let D=null, EV=[], gStart=null, quote="", hasWarn=false, soldOut=false;
 const BUF_MS=2*36e5; // 還車後 2 小時清潔整備緩衝
+const DEF_GAS="https://script.google.com/macros/s/AKfycbwNxd1BkqOeH5FQOqA3biPO-Dg7O51-Df9LrjE5Xj4eHd9ZUf8hn2x1srfDAPEaw5xvAg/exec";
 const fmt=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const codeOf=c=>c[2].split("/")[1]||c[2];
 const dayType=ds=>D.cny.includes(ds)?"cny":D.hol.includes(ds)?"hol":[0,5,6].includes(new Date(ds+"T12:00:00").getDay())?"wknd":"wkdy";
@@ -117,9 +118,9 @@ fetch("price.json?v="+Date.now()).then(r=>r.json()).then(async data=>{
   let t=new Date(), n=new Date(t); n.setDate(t.getDate()+1);
   sD.value=fmt(t); eD.value=fmt(n); gStart=new Date(t.getFullYear(),t.getMonth(),t.getDate());
   calc();
-  if(!D.gas_url||D.gas_url==="https://google.com") return syncStat.textContent="(尚未設定 GAS 網址，僅顯示靜態報價)";
+  let gasUrl=(D.gas_url&&D.gas_url.includes("/macros/"))?D.gas_url:DEF_GAS;
   try{
-    let raw=await (await fetch(D.gas_url)).json(), list=Array.isArray(raw)?raw:(raw.events||raw.data||[]);
+    let raw=await (await fetch(gasUrl)).json(), list=Array.isArray(raw)?raw:(raw.events||raw.data||[]);
     EV=list.map(v=>{
       let t=v.title||v.summary||"", c=v.customer||t;
       if(/取消/.test(t)||/取消/.test(c)) return null;
