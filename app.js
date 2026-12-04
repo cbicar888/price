@@ -34,15 +34,19 @@ function calc() {
   let days = Math.ceil(hrs / 24), cnt = { wkdy: 0, wknd: 0, hol: 0, cny: 0 }, cur = new Date(s);
   for (let i = 0; i < days; i++, cur.setDate(cur.getDate() + 1)) cnt[dayType(fmt(cur))]++;
 
-  let inCny = cnt.cny > 0 || dayType(fmt(e)) === "cny", disc = cnyDisc(days), sp = cnt.hol > 0 || cnt.cny > 0;
+  let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days);
   let r = D.cny_rules, now = fmt(new Date()), ac = r?.periods?.find(p => now >= p.start && now <= p.end);
   if (inCny && r && now < r.open_short_date) {
     cnyBanner.textContent = `${ac ? `🎉 目前適用【${ac.label}】：春節租滿3天起享優惠！` : "📢 春節期間目前僅開放 3 天(含)以上預訂，"}（2027/02/01 起開放 1～2 日短租）`;
     cnyBanner.style.display = "block";
   } else cnyBanner.style.display = "none";
 
+  // 1. 含春節：平假日退回原平假日價，不適用長天期優惠
+  // 2. 不含春節（一般連假或平假日）：滿3/7天時，夾帶之平假日套用3/7天起優惠價，連假照算
+  let normDays = cnt.wkdy + cnt.wknd;
+  let longU = !hasCny ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
   let cnyU = Math.round(c[6] * disc.rate);
-  let sum = (!sp && days >= 7) ? c[8] * days : (!sp && days >= 3) ? c[7] * days : (cnt.wkdy * c[3] + cnt.wknd * c[4] + cnt.hol * c[5] + cnt.cny * cnyU);
+  let sum = (longU ? normDays * longU : cnt.wkdy * c[3] + cnt.wknd * c[4]) + cnt.hol * c[5] + cnt.cny * cnyU;
 
   let warns = [chkHr(sD.value, sT.value, "取車時間"), chkHr(eD.value, eT.value, "還車時間")].filter(Boolean);
   if (inCny && days < 3 && now < (r?.open_short_date || "2027-02-01"))
@@ -61,9 +65,14 @@ function calc() {
   warnBox.style.display = hasWarn ? "block" : "none";
   copyBtn.style.display = soldOut ? "none" : "inline-block";
 
-  let parts = (!sp && days >= 7) ? [`7天以上優惠價($${c[8].toLocaleString()}/日)`]
-            : (!sp && days >= 3) ? [`3天以上優惠價($${c[7].toLocaleString()}/日)`]
-            : [cnt.wkdy && `平日${cnt.wkdy}天($${c[3].toLocaleString()})`, cnt.wknd && `假日${cnt.wknd}天($${c[4].toLocaleString()})`, cnt.hol && `連假${cnt.hol}天($${c[5].toLocaleString()})`, cnt.cny && `春節${cnt.cny}天($${cnyU.toLocaleString()}${disc.label ? `・${disc.label}` : ""})`].filter(Boolean);
+  let parts = [
+    ...(longU && normDays ? [`${days >= 7 ? "7" : "3"}天起優惠${normDays}天($${longU.toLocaleString()})`] : [
+      cnt.wkdy && `平日${cnt.wkdy}天($${c[3].toLocaleString()})`,
+      cnt.wknd && `假日${cnt.wknd}天($${c[4].toLocaleString()})`
+    ]),
+    cnt.hol && `連假${cnt.hol}天($${c[5].toLocaleString()})`,
+    cnt.cny && `春節${cnt.cny}天($${cnyU.toLocaleString()}${disc.label ? `・${disc.label}` : ""})`
+  ].filter(Boolean);
 
   let ins = `限駛${c[10] || (isLux ? 300 : 400)}km/日(超額$${c[11] || (isLux ? 10 : 5)}/km)｜附自負額$${isLux ? "5萬" : "3萬"}丙式車體險${isLux ? "（不附安心服務；本國籍提供吉時保、外籍加購 KLOOK 保險）" : ""}`;
 
