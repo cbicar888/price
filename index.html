@@ -19,12 +19,16 @@
   table{width:100%;border-collapse:collapse;font-size:.86rem;min-width:700px}th,td{padding:8px 5px;text-align:center;border-bottom:1px solid #e2e8f0}
   th{background:#1e293b;color:#fff}td:nth-child(2){text-align:left;font-weight:700}tr:hover{background:#f8fafc;cursor:pointer}
   .gantt-wrap{overflow-x:auto;border:1px solid #e2e8f0;border-radius:6px}
-  .gantt{min-width:860px;border-collapse:collapse;font-size:.78rem}
-  .gantt th,.gantt td{border:1px solid #e2e8f0;padding:4px 3px;text-align:center}
-  .gantt th.sticky,.gantt td.sticky{position:sticky;left:0;background:#fff;z-index:2;min-width:115px;text-align:left;padding:6px 8px;font-weight:700;border-right:2px solid #cbd5e1}
+  .gantt{min-width:980px;border-collapse:collapse;font-size:.75rem}
+  .gantt th,.gantt td{border:1px solid #e2e8f0;padding:4px 2px;text-align:center}
+  .gantt th.sticky,.gantt td.sticky{position:sticky;left:0;background:#fff;z-index:2;min-width:110px;text-align:left;padding:5px 8px;font-weight:700;border-right:2px solid #cbd5e1}
   .gantt th.sticky{background:#1e293b;color:#fff}.gantt tr.hl td.sticky{background:#fef9c3;color:#854d0e}
-  .cell-free{background:#dcfce7;color:#166534}.cell-busy{background:#fee2e2;color:#991b1b;font-weight:700;cursor:help}
-  .cell-sel{outline:2px solid #2563eb;outline-offset:-2px}.badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:.75rem;font-weight:600}
+  .gantt td.am{border-right:1px dashed #cbd5e1;min-width:34px}
+  .gantt td.pm{border-left:0;min-width:34px}
+  .cell-free{background:#dcfce7;color:#166534}.cell-busy{background:#fee2e2;color:#991b1b;font-weight:700;cursor:help;font-size:.7rem;line-height:1.15}
+  .sel-l{border-left:2px solid #2563eb !important}.sel-r{border-right:2px solid #2563eb !important}
+  .sel-t{border-top:2px solid #2563eb !important}.sel-b{border-bottom:2px solid #2563eb !important}
+  .badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:.75rem;font-weight:600}
 </style>
 </head>
 <body><div class="w">
@@ -34,37 +38,50 @@
     <p style="font-size:.82rem;color:#0f766e;margin:0 0 8px;font-weight:600">🕒 門市取還車時間：平日 09:00–17:00｜假日、連假、春節 09:00–20:00</p>
     <div id="cnyBanner" class="cny-note" style="display:none"></div>
     <div class="g">
-      <div><small>車型</small><select id="car"></select></div>
-      <div><small>取車日</small><input type="date" id="sD"></div>
-      <div><small>取車時間</small><input type="time" id="sT" value="12:00"></div>
-      <div><small>還車日</small><input type="date" id="eD"></div>
-      <div><small>還車時間</small><input type="time" id="eT" value="12:00"></div>
+      <div><label style="font-size:.8rem">車型</label><select id="car" onchange="calc()"></select></div>
+      <div><label style="font-size:.8rem">取車日</label><input type="date" id="sD" onchange="calc()"></div>
+      <div><label style="font-size:.8rem">取車時間</label><input type="time" id="sT" value="12:00" onchange="calc()"></div>
+      <div><label style="font-size:.8rem">還車日</label><input type="date" id="eD" onchange="calc()"></div>
+      <div><label style="font-size:.8rem">還車時間</label><input type="time" id="eT" value="12:00" onchange="calc()"></div>
     </div>
-    <div class="r"><div id="det" style="font-size:.88rem"></div><div><span class="p" id="tot">$0</span> <button id="cpBtn" onclick="cp()">複製報價</button></div></div>
-    <div id="stockBox" style="display:none"></div>
+    <div class="r">
+      <div><div id="desc" style="font-weight:700"></div><div id="det" style="font-size:.83rem;color:#334155;margin-top:3px"></div></div>
+      <div style="display:flex;align-items:center;gap:10px"><span class="p" id="tot">$0</span><button id="copyBtn" onclick="cp()">複製報價</button></div>
+    </div>
+    <div id="stockMsg"></div>
     <div id="warnBox" class="warn" style="display:none"></div>
   </div>
+
   <div class="b">
     <h2>
-      <span>📅 車牌即時調度看板 <small id="syncStat" style="font-weight:400;color:#64748b">(載入日曆中...)</small></span>
-      <span style="display:flex;gap:6px;align-items:center">
+      <span>📅 車牌即時調度看板 <small id="syncStat" style="font-weight:400;color:#64748b;font-size:.8rem">(載入日曆中...)</small></span>
+      <div>
         <button class="sec" onclick="shiftGantt(-7)">◀ 前7天</button>
         <button class="sec" onclick="resetGantt()">對齊取車日</button>
         <button class="sec" onclick="shiftGantt(7)">後7天 ▶</button>
-      </span>
+      </div>
     </h2>
-    <div style="font-size:.78rem;color:#475569;margin-bottom:8px">
-      <span class="badge cell-free">空車可租</span> <span class="badge cell-busy">已有訂單／保養</span>
-      <span style="margin-left:8px">※ 黃底列為目前選擇的車型；滑鼠移至紅格可查看客戶與取還時間</span>
+    <div style="font-size:.78rem;color:#64748b;margin-bottom:8px">
+      <span class="badge cell-free">空車可租</span> <span class="badge cell-busy">已有訂單 / 保養</span>　※ 每格分左(上午12:00前) / 右(下午12:00後)，紅格顯示精確還/取時間；黃底列為目前選擇的車型
     </div>
     <div class="gantt-wrap"><table class="gantt" id="ganttTbl"></table></div>
   </div>
-  <div class="b" style="overflow-x:auto"><table><thead><tr><th>級距</th><th>廠牌/車款</th><th>排氣/代號</th><th>原價</th><th>平日</th><th>假日</th><th>連假</th><th>3天起</th><th>7天起</th><th>月租</th></tr></thead><tbody id="tb"></tbody></table></div>
+
+  <div class="b" style="overflow-x:auto">
+    <h2>📋 門市專案價格表（點擊車型可帶入上方試算）</h2>
+    <table><thead><tr><th>級距</th><th>廠牌/車款</th><th>排氣/代號</th><th>原價</th><th>平日</th><th>假日</th><th>連假</th><th>3天起</th><th>7天起</th><th>月租</th></tr></thead><tbody id="tb"></tbody></table>
+  </div>
+
   <div class="b notes">
-    <p><b>注意事項</b></p>
-    <p>1. 每日限駛 400km（超額$5/km）：VS/YS/YC/BYC/ECC/ST5/ST7（附有自負額$3萬丙式車體險）</p>
-    <p>2. 限駛 300km（超額$10/km）：ES/CW/AF/VT（附有自負額$5萬丙式車體險）。<br>全車系不附安心服務；台灣人吉時保、外國人加KLOOK保險；長天期優惠不適用連假與春節。</p>
+    <p><strong>【計費說明】</strong></p>
+    <p>1. 連續承租 3 天(含)起 / 7 天(含)起優惠價，若租期包含連假或春節則改以每日實際費率加總計算。</p>
+    <p>2. 春節期間（2027/02/03～02/10）依訂車日享早鳥折扣（12/1～1/10 滿3天8折、5天7折、7天6折；1/11～1/31 滿3天95折），2027/02/01 起全面開放 1～2 日起租並以原價計算。</p>
+    <p><strong>【保險與里程規範】</strong></p>
+    <p>1. 一般車系（普通小車 / 一般7人座）：每日限駛 400 km（超額 $5/km）、附自負額 $3萬 丙式車體險。</p>
+    <p>2. 豪華車系：每日限駛 300 km（超額 $10/km）、附自負額 $5萬 丙式車體險。</p>
+    <p>3. 全車系皆不附安心服務；本國籍顧客提供「吉時保」加購方案，外籍顧客請於 KLOOK 平台加購保險。</p>
   </div>
 </div>
 <script src="app.js"></script>
-</body></html>
+</body>
+</html>
