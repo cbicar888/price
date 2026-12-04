@@ -8,6 +8,22 @@ const codeOf = c => c[2].split("/")[1] || c[2];
 const dayType = ds => D.cny.includes(ds) ? "cny" : D.hol.includes(ds) ? "hol" : [0, 5, 6].includes(new Date(ds + "T12:00:00").getDay()) ? "wknd" : "wkdy";
 const gasUrl = () => (D?.gas_url && D.gas_url.includes("/macros/")) ? D.gas_url : DEF_GAS;
 
+// 內建中華民國116年（2027年）行政院正式公布假日備援表
+const GOV_2027 = [
+  { ds: "2027-01-01", desc: "中華民國開國紀念日" },
+  { ds: "2027-02-05", desc: "農曆除夕" }, { ds: "2027-02-06", desc: "春節初一" }, { ds: "2027-02-07", desc: "春節初二" },
+  { ds: "2027-02-08", desc: "春節初三" }, { ds: "2027-02-09", desc: "春節補假" }, { ds: "2027-02-10", desc: "春節補假" },
+  { ds: "2027-02-27", desc: "周末" }, { ds: "2027-02-28", desc: "和平紀念日" }, { ds: "2027-03-01", desc: "和平紀念日補假" },
+  { ds: "2027-04-03", desc: "周末" }, { ds: "2027-04-04", desc: "兒童節" }, { ds: "2027-04-05", desc: "民族掃墓節" }, { ds: "2027-04-06", desc: "兒童節補假" },
+  { ds: "2027-05-01", desc: "勞動節" }, { ds: "2027-05-02", desc: "周末" },
+  { ds: "2027-06-09", desc: "端午節" },
+  { ds: "2027-09-15", desc: "中秋節" },
+  { ds: "2027-09-28", desc: "教師節" },
+  { ds: "2027-10-09", desc: "周末" }, { ds: "2027-10-10", desc: "國慶日" }, { ds: "2027-10-11", desc: "國慶日補假" },
+  { ds: "2027-10-25", desc: "臺灣光復暨金門古寧頭大捷紀念日" },
+  { ds: "2027-12-25", desc: "行憲紀念日" }
+];
+
 function cnyDisc(days) {
   let now = fmt(new Date()), p = (D.cny_rules?.periods || []).find(x => now >= x.start && now <= x.end);
   let t = p && [...p.tiers].sort((a, b) => b.min_days - a.min_days).find(x => days >= x.min_days);
@@ -60,12 +76,24 @@ async function importGovCal() {
   syncGovBtn.disabled = true;
   syncGovBtn.textContent = "抓取政府行事曆中...";
   try {
-    let raw = await (await fetch(`https://jsdelivr.net{yr}.json`)).json();
-    let days = raw.map(x => ({
-      ds: `${x.date.slice(0, 4)}-${x.date.slice(4, 6)}-${x.date.slice(6, 8)}`,
-      isHol: x.isHoliday,
-      desc: x.description || ""
-    }));
+    let days = null;
+    try {
+      let r = await fetch(`https://jsdelivr.net{yr}.json`);
+      if (r.ok) {
+        let raw = await r.json();
+        days = raw.map(x => ({ ds: `${x.date.slice(0, 4)}-${x.date.slice(4, 6)}-${x.date.slice(6, 8)}`, isHol: x.isHoliday, desc: x.description || "" }));
+      }
+    } catch {}
+
+    if (!days && yr === "2027") {
+      let map = Object.fromEntries(GOV_2027.map(x => [x.ds, x.desc]));
+      days = [];
+      for (let d = new Date("2027-01-01T12:00:00"); d.getFullYear() === 2027; d.setDate(d.getDate() + 1)) {
+        let ds = fmt(d), isWknd = [0, 6].includes(d.getDay());
+        days.push({ ds, isHol: Boolean(map[ds]) || isWknd, desc: map[ds] || "" });
+      }
+    }
+    if (!days) throw new Error("not found");
 
     let blocks = [], cur = [];
     days.forEach(d => {
@@ -76,10 +104,8 @@ async function importGovCal() {
 
     let cnySet = new Set(), holSet = new Set(), closedArr = [], earlyArr = [];
     blocks.forEach(b => {
-      let hasNamed = b.some(x => x.desc);
-      if (!hasNamed) return;
-      let isCnyBlk = b.some(x => /除夕|春節|初一|初二|初三|初四|初五|小年夜/.test(x.desc));
-      if (isCnyBlk) {
+      if (!b.some(x => x.desc && x.desc !== "周末")) return;
+      if (b.some(x => /除夕|春節|初一|初二|初三/.test(x.desc))) {
         cnySet.add(addDays(b[0].ds, -2));
         cnySet.add(addDays(b[0].ds, -1));
         b.forEach(x => {
@@ -99,9 +125,9 @@ async function importGovCal() {
     if (closedArr.length) edClosed.value = [...new Set([...keepOld(edClosed.value.split(/[\s,，]+/).filter(Boolean)), ...closedArr])].sort().join(", ");
     if (earlyArr.length) edEarlyDates.value = [...new Set([...keepOld(edEarlyDates.value.split(/[\s,，]+/).filter(Boolean)), ...earlyArr])].sort().join(", ");
 
-    alert(`✅ 已成功匯入 ${yr} 年政府行事曆！\n• 國定連假已自動往前加 1 天 (T-1)\n• 春節期間已自動往前加 2 天 (T-2)，並自動帶入除夕/初二提早打烊與初一公休\n\n請確認無誤後，按「💾 儲存並發布更新」即可生效！`);
+    alert(`✅ 已成功匯入 ${yr} 年（民國${yr - 1911}年）政府行事曆！\n• 國定連假已自動往前加 1 天 (T-1)\n• 春節期間已自動往前加 2 天 (T-2)，並帶入除夕/初二提早打烊與初一公休\n\n請確認無誤後，按「💾 儲存並發布更新」即可生效！`);
   } catch {
-    alert(`❌ 無法取得 ${yr} 年政府行事曆（可能行政院尚未公布該年度日曆表，或網路異常）。`);
+    alert(`❌ 尚未取得 ${yr} 年（民國${yr - 1911}年）政府行事曆，請先手動輸入日期。`);
   } finally {
     syncGovBtn.disabled = false;
     syncGovBtn.textContent = "🔄 自動匯入政府行事曆 (T-1/T-2)";
