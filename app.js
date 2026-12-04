@@ -43,14 +43,17 @@ function chkHr(ds, ts, lbl) {
 }
 
 function initAddonBar() {
-  let box = document.getElementById("addonBar");
-  if (!box) return;
+  if (document.getElementById("addonBar") || typeof stockMsg === "undefined") return;
+  let box = document.createElement("div");
+  box.id = "addonBar";
+  box.style.cssText = "margin:10px 0;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;";
   box.innerHTML = `<span style="font-weight:700;color:#475569;">➕ 加購項目：</span>` + ADDONS.map(a =>
     `<label id="lbl_addon_${a.id}" style="display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer;font-weight:500;color:#1e293b;">
       <input type="checkbox" id="addon_${a.id}" onchange="calc()" style="width:15px;height:15px;cursor:pointer;">
       <span>${a.name} ($${a.rate}/天${a.maxDays < 999 ? `，上限${a.maxDays}天` : ""})</span>
     </label>`
   ).join("");
+  stockMsg.parentNode.insertBefore(box, stockMsg);
 }
 
 function syncSafeAddonState() {
@@ -99,13 +102,12 @@ function clearMultiSel() {
 }
 function updateMultiBar() {
   let bar = document.getElementById("multiBar");
-  let refBtn = typeof copyBtn !== "undefined" ? copyBtn : null;
-  if (!refBtn || !refBtn.parentNode) return;
+  if (typeof copyBtn === "undefined" || !copyBtn.parentNode) return;
   if (!bar) {
     bar = document.createElement("span");
     bar.id = "multiBar";
     bar.style.cssText = "display:none;align-items:center;gap:6px;margin-left:8px;";
-    refBtn.parentNode.appendChild(bar);
+    copyBtn.parentNode.appendChild(bar);
   }
   let allIdx = [...new Set([Number(car.value), ...multiSel])];
   if (multiSel.size === 0) {
@@ -121,7 +123,7 @@ function updateMultiBar() {
 }
 
 function calcCarPrice(c, d0, days, hasCny, disc) {
-  let sub = 0, [cat, name, spec, orig, wkdy, wknd, hol, d3, d7, m30] = c;
+  let sub = 0, [cat, name, spec, wkdy, wknd, hol, orig, d3, d7, m30] = c;
   if (!hasCny && days === 30 && m30) {
     sub = m30;
   } else {
@@ -185,11 +187,11 @@ function cpMulti() {
 
 function calc() {
   if (!D) return;
-  let c = D.cars[car.value], [cat, name, spec, orig, wkdy, wknd, hol, d3, d7, m30] = c;
+  let c = D.cars[car.value], [cat, name, spec, wkdy, wknd, hol, orig, d3, d7, m30, limKm, overFee] = c;
   let isLux = isLuxCar(c);
   let insNote = isLux
-    ? `限駛300km/日(超額$10/km)｜附自負額$5萬丙式車體險（不附安心服務；本國籍提供吉時保、外籍加購 KLOOK 保險）`
-    : `限駛400km/日(超額$5/km)｜附自負額$3萬丙式車體險`;
+    ? `限駛${limKm || 300}km/日(超額$${overFee || 10}/km)｜附自負額$5萬丙式車體險（不附安心服務；本國籍提供吉時保、外籍加購 KLOOK 保險）`
+    : `限駛${limKm || 400}km/日(超額$${overFee || 5}/km)｜附自負額$3萬丙式車體險`;
 
   let d0 = sD.value, t0 = sT.value, d1 = eD.value, t1 = eT.value;
   if (d0 !== lastSD) { lastSD = d0; gStart = d0; }
@@ -306,42 +308,48 @@ function checkStock() {
 }
 
 function renderGantt() {
-  if (!D) return;
+  if (!D || typeof ganttTbl === "undefined") return;
   let s0 = gStart || sD.value, DAYS = 14, qS = toMs(sD.value, sT.value), qE = toMs(eD.value, eT.value);
   let dates = Array.from({ length: DAYS }, (_, i) => addDays(s0, i));
-  let h = `<tr><th class="sticky-col" style="min-width:130px;text-align:left;background:#1e3a5f">車型 / 車牌</th>` +
+  let h = `<thead><tr><th class="g-car">車型</th><th class="g-plate">車牌</th>` +
     dates.map(ds => {
       let d = new Date(ds + "T12:00:00"), w = "日一二三四五六"[d.getDay()];
-      let cls = (dayType(ds) === "hol" || dayType(ds) === "cny") ? "g-hol" : dayType(ds) === "wknd" ? "g-wknd" : "";
-      return `<th class="${cls}" style="min-width:64px">${ds.slice(5)}<br>(${w})</th>`;
-    }).join("") + `</tr>`;
+      let t = dayType(ds);
+      let cls = t === "cny" ? "g-cny" : t === "hol" ? "g-hol" : t === "wknd" ? "g-wknd" : "";
+      let tag = t === "cny" ? "春節" : t === "hol" ? "連假" : ((D.wknd_hol || []).includes(ds) ? "(假)" : "");
+      return `<th class="${cls}">${ds.slice(5)}<br>(${w})${tag ? `<br><span style="font-size:10px">${tag}</span>` : ""}</th>`;
+    }).join("") + `</tr></thead><tbody>`;
   let rows = "";
   D.cars.forEach(c => {
     let code = codeOf(c), ps = D.plates[code] || [];
     ps.forEach((p, idx) => {
-      rows += `<tr><td class="sticky-col" style="text-align:left;background:#fff;white-space:nowrap">${idx === 0 ? `<b>${c[1]}</b><br>` : ""}<span style="color:#475569;font-size:12px">${p}</span></td>` +
+      rows += `<tr>` + (idx === 0 ? `<td class="g-car" rowspan="${ps.length}">${c[1]}</td>` : "") +
+        `<td class="g-plate">${p}</td>` +
         dates.map(ds => {
           let cS = toMs(ds, "0000"), cE = toMs(ds, "2359");
           let hit = EV.find(ev => normPlate(ev.plate) === p && evSpan(ev)[0] < cE && evSpan(ev)[1] > cS);
           let inQ = qE > qS && qS < cE && qE > cS;
           let cls = hit ? "g-busy" : "g-free";
           if (inQ) cls += hit ? " g-conflict" : " g-sel";
-          let tip = hit ? `${hit.customer || "已預約"} (${hit.startYMD} ${fmtT(hit.startTime)} ~ ${hit.endYMD} ${fmtT(hit.endTime)} +2h整備)` : "空車可預約";
-          return `<td class="${cls}" title="${tip}">${hit ? (hit.customer || "已訂") : "空車"}</td>`;
+          let endH = hit ? new Date(evSpan(hit)[1]) : null;
+          let bufStr = endH ? `${pad(endH.getHours())}:${pad(endH.getMinutes())}` : "";
+          let tip = hit ? `${hit.customer || "已預約"} (${hit.startYMD} ${fmtT(hit.startTime)} ~ ${hit.endYMD} ${fmtT(hit.endTime)}，${bufStr}整備完)` : "空車可預約";
+          return `<td class="${cls}" title="${tip}">${hit ? `已訂<br><span style="font-size:10px">(${bufStr})</span>` : "空"}</td>`;
         }).join("") + `</tr>`;
     });
   });
-  gantt.innerHTML = h + rows;
-  gRange.textContent = `${dates[0]} ~ ${dates[DAYS - 1]}`;
+  ganttTbl.innerHTML = h + rows + `</tbody>`;
 }
 function shiftGantt(n) { gStart = addDays(gStart || sD.value, n); renderGantt(); }
 function resetGantt() { gStart = sD.value; renderGantt(); }
 
 function renderTbl() {
   let thead = `<tr><th style="width:44px;text-align:center;">報價</th><th>級距</th><th>車型</th><th>排氣量/代碼</th><th>原價</th><th>平日</th><th>假日</th><th>連假</th><th>3天起</th><th>7天起</th><th>月租</th></tr>`;
+  let colOrder =;
   let tbody = D.cars.map((c, idx) => {
     let chkCell = `<td style="text-align:center;"><input type="checkbox" class="multi-chk" data-idx="${idx}" ${multiSel.has(idx) ? "checked" : ""} onchange="toggleMultiCar(${idx}, this.checked)" style="width:16px;height:16px;cursor:pointer;"></td>`;
-    let cells = c.map((v, i) => {
+    let cells = colOrder.map(i => {
+      let v = c[i];
       if (typeof v !== "number") return `<td>${v}</td>`;
       if (!isAdmin) return `<td>$${v.toLocaleString()}</td>`;
       return `<td><input type="number" step="50" value="${v}" style="width:68px;padding:3px 4px;font-size:13px;text-align:right" onchange="D.cars[${idx}][${i}]=Number(this.value);calc()"></td>`;
