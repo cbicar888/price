@@ -550,3 +550,25 @@ async function init() {
   }
 }
 init();
+// === 甘特圖顯示修復補丁（請直接貼在 app.js 最底部）===
+(function fixGanttPatch() {
+  const _origRenderGantt = renderGantt;
+  renderGantt = function () {
+    if (!D) return;
+    let tbl = document.getElementById("ganttTbl") || document.querySelector("#gantt table");
+    if (!tbl && typeof calStat !== "undefined") {
+      let card = calStat.closest(".card") || calStat.parentElement?.parentElement;
+      if (card) {
+        let wrap = document.createElement("div");
+        wrap.style.cssText = "overflow-x:auto;margin-top:10px;";
+        wrap.innerHTML = `<table id="ganttTbl" style="width:100%;border-collapse:collapse;font-size:12px;text-align:center;"></table>`;
+        card.appendChild(wrap);
+        tbl = document.getElementById("ganttTbl");
+      }
+    }
+    if (!tbl) return;
+    window.ganttTbl = tbl;
+    _origRenderGantt();
+  };
+  if (D) renderGantt();
+})();
