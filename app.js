@@ -1,5 +1,12 @@
 let D = null, EV = [], gStart = null, lastSD = "", quote = "", hasWarn = false, soldOut = false, isAdmin = false, adminPwd = "", multiSel = new Set();
 const BUF = 2 * 36e5, DEF_GAS = "https://google.com";
+const ADDONS = [
+  { id: "seat", name: "安全座椅", rate: 150, maxDays: 999 },
+  { id: "booster", name: "增高座椅", rate: 100, maxDays: 999 },
+  { id: "pet", name: "寵物保潔墊", rate: 100, maxDays: 999 },
+  { id: "dashcam", name: "行車紀錄器", rate: 100, maxDays: 999 },
+  { id: "safe", name: "安心服務", rate: 500, maxDays: 10, noLux: true }
+];
 const pad = n => String(n).padStart(2, "0");
 const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const addDays = (ds, n) => { let d = new Date(ds + "T12:00:00"); d.setDate(d.getDate() + n); return fmt(d); };
@@ -38,38 +45,96 @@ function chkHr(ds, ts, lbl) {
   return (ts < "09:00" || ts > end) ? `${lbl} (${ds} ${ts}) 超出當日營業時間 (09:00–${end})` : "";
 }
 
+function initAddonBar() {
+  if (document.getElementById("addonBar")) return;
+  let grid = car.closest(".grid");
+  if (!grid) return;
+  let box = document.createElement("div");
+  box.id = "addonBar";
+  box.style.cssText = "margin-top:10px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;";
+  box.innerHTML = `<span style="font-weight:700;color:#475569;">➕ 加購項目：</span>` + ADDONS.map(a =>
+    `<label id="lbl_addon_${a.id}" style="display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer;font-weight:500;color:#1e293b;">
+      <input type="checkbox" id="addon_${a.id}" onchange="calc()" style="width:15px;height:15px;cursor:pointer;">
+      <span>${a.name} ($${a.rate}/天${a.maxDays < 999 ? `，上限${a.maxDays}天` : ""})</span>
+    </label>`
+  ).join("");
+  grid.parentNode.insertBefore(box, grid.nextSibling);
+}
+
+function getSelectedAddons(days, isLux, forMulti = false) {
+  let hasNormMulti = [...multiSel].some(idx => D?.cars?.[idx] && !D.cars[idx][0].startsWith("豪華"));
+  let items = [];
+  ADDONS.forEach(a => {
+    let chk = document.getElementById(`addon_${a.id}`);
+    let lbl = document.getElementById(`lbl_addon_${a.id}`);
+    if (!chk) return;
+    if (a.noLux && isLux && !hasNormMulti) {
+      chk.disabled = true;
+      if (lbl) { lbl.style.opacity = "0.45"; lbl.title = "豪華車系不附安心服務"; }
+      return;
+    } else if (a.noLux) {
+      chk.disabled = false;
+      if (lbl) { lbl.style.opacity = "1"; lbl.title = isLux ? "多車報價含一般車系，已解鎖供多車報價使用" : ""; }
+    }
+    if (chk.checked) {
+      if (a.noLux && isLux && !forMulti) return;
+      let billDays = Math.min(days, a.maxDays);
+      let cost = billDays * a.rate;
+      items.push({ name: a.name, cost, billDays, noLux: Boolean(a.noLux) });
+    }
+  });
+  return items;
+}
+
 function toggleMultiCar(idx, checked) {
   if (checked) multiSel.add(idx);
   else multiSel.delete(idx);
-  updateMultiBar();
+  calc();
 }
 
 function clearMultiSel() {
   multiSel.clear();
   document.querySelectorAll(".multi-chk").forEach(el => el.checked = false);
-  updateMultiBar();
+  calc();
 }
 
 function updateMultiBar() {
   let bar = document.getElementById("multiQuoteBar");
   if (!bar) {
-    bar = document.createElement("div");
+    bar = document.createElement("span");
     bar.id = "multiQuoteBar";
-    bar.style.cssText = "margin-top:10px;display:none;align-items:center;gap:8px;flex-wrap:wrap;";
+    bar.style.cssText = "display:none;align-items:center;gap:6px;";
     copyBtn.parentNode.insertBefore(bar, copyBtn.nextSibling);
   }
   if (!multiSel.size) {
     bar.style.display = "none";
     return;
   }
-  bar.style.display = "flex";
+  let combined = new Set([Number(car.value), ...multiSel]);
+  bar.style.display = "inline-flex";
   bar.innerHTML = `
-    <button type="button" onclick="cpMulti()" style="background:#0f766e;color:#fff;border:none;padding:8px 14px;border-radius:6px;font-weight:600;cursor:pointer;">📋 複製勾選多車報價 (已選 ${multiSel.size} 台)</button>
-    <button type="button" onclick="clearMultiSel()" style="background:#e2e8f0;color:#334155;border:none;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:13px;">清除勾選</button>
+    <button type="button" onclick="cpMulti()" style="background:#0f766e;color:#fff;border:none;padding:9px 13px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">📋 多車報價 (${combined.size}台)</button>
+    <button type="button" onclick="clearMultiSel()" style="background:#e2e8f0;color:#334155;border:none;padding:9px 10px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">清除</button>
   `;
 }
 
+function getDepositInfo(c, days) {
+  let amount = 0, notes = [];
+  if (days === 30) {
+    amount = c[9];
+    notes.push(`租滿一個月押一個月押金 ($${c[9].toLocaleString()})`);
+  }
+  if (/alphard/i.test(c[1])) {
+    amount = Math.max(amount, 20000);
+    notes.push("Alphard 押金 $20,000");
+  }
+  return { amount, note: notes.join("；") };
+}
+
 function calcCarTotal(c, days, cnt, hasCny, disc) {
+  if (!hasCny && days === 30 && c[9] > 0) {
+    return c[9];
+  }
   let normDays = cnt.wkdy + cnt.wknd;
   let longU = !hasCny ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
   let cnyU = Math.round(c[6] * disc.rate);
@@ -86,11 +151,19 @@ function cpMulti() {
   for (let i = 0; i < days; i++, cur.setDate(cur.getDate() + 1)) cnt[dayType(fmt(cur))]++;
   let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days);
 
-  let lines = [...multiSel].sort((a, b) => a - b).map(idx => {
+  let sortedIdx = [...new Set([Number(car.value), ...multiSel])].sort((a, b) => a - b);
+  let hasLuxSel = sortedIdx.some(idx => D.cars[idx][0].startsWith("豪華"));
+  let allLuxSel = sortedIdx.every(idx => D.cars[idx][0].startsWith("豪華"));
+  let lines = sortedIdx.map(idx => {
     let c = D.cars[idx];
     let sum = calcCarTotal(c, days, cnt, hasCny, disc);
-    return `• ${c[1]}：$${sum.toLocaleString()}`;
+    let dep = getDepositInfo(c, days);
+    return `• ${c[1]}：$${sum.toLocaleString()}${dep.amount > 0 ? `（押金：$${dep.amount.toLocaleString()}）` : ""}`;
   });
+
+  let addonLines = getSelectedAddons(days, allLuxSel, true).map(x =>
+    `${x.name}：$${x.cost.toLocaleString()}${x.noLux && hasLuxSel ? "（豪華車系不適用）" : ""}`
+  );
 
   let multiQuote = [
     "【租車報價單】",
@@ -99,19 +172,19 @@ function cpMulti() {
     `天數：共 ${days} 天`,
     "",
     ...lines,
+    ...(addonLines.length ? ["", ...addonLines] : []),
     inCny && D.cny_rules?.notice_text ? `\n${D.cny_rules.notice_text}` : ""
-  ].filter(v => v !== false && v !== "").join("\n").replace(/\n{3,}/g, "\n\n");
+  ].filter(v => v !== false).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 
   navigator.clipboard.writeText(multiQuote).then(() => {
     let btn = document.querySelector("#multiQuoteBar button");
     if (btn) {
       let o = btn.textContent;
-      btn.textContent = "✅ 已複製多車報價！";
+      btn.textContent = "✅ 已複製！";
       setTimeout(() => btn.textContent = o, 1400);
     }
   });
 }
-
 function renderPriceTable() {
   const cols = "6,3,4,5,7,8,9".split(",");
   let theadRow = tb.parentElement.querySelector("thead tr");
@@ -134,6 +207,7 @@ function renderPriceTable() {
   ).join("");
   updateMultiBar();
 }
+
 function toggleAdmin() {
   if (isAdmin) return exitAdmin();
   let pwd = prompt("請輸入價格管理密碼：");
@@ -319,6 +393,7 @@ function calc() {
   if (isNaN(hrs) || hrs <= 0) {
     desc.textContent = "請確認取還時間（還車需晚於取車）"; det.textContent = ""; tot.textContent = "$0";
     cnyBanner.style.display = warnBox.style.display = copyBtn.style.display = "none"; stockMsg.innerHTML = "";
+    updateMultiBar();
     return renderGantt();
   }
 
@@ -332,10 +407,12 @@ function calc() {
     cnyBanner.style.display = "block";
   } else cnyBanner.style.display = "none";
 
+  let isMonthly = !hasCny && days === 30 && c[9] > 0;
   let normDays = cnt.wkdy + cnt.wknd;
-  let longU = !hasCny ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
+  let longU = !hasCny && !isMonthly ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
   let cnyU = Math.round(c[6] * disc.rate);
   let sum = calcCarTotal(c, days, cnt, hasCny, disc);
+  let addons = getSelectedAddons(days, isLux, false);
 
   let warns = [chkHr(sD.value, sT.value, "取車時間"), chkHr(eD.value, eT.value, "還車時間")].filter(Boolean);
   if (inCny && days < 3 && now < (r?.open_short_date || "2027-02-01"))
@@ -354,21 +431,38 @@ function calc() {
   warnBox.style.display = hasWarn ? "block" : "none";
   copyBtn.style.display = soldOut ? "none" : "inline-block";
 
-  let parts = [
-    ...(longU && normDays ? [`${days >= 7 ? "7" : "3"}天起優惠${normDays}天($${longU.toLocaleString()})`] : [
-      cnt.wkdy && `平日${cnt.wkdy}天($${c[3].toLocaleString()})`,
-      cnt.wknd && `假日${cnt.wknd}天($${c[4].toLocaleString()})`
-    ]),
-    cnt.hol && `連假${cnt.hol}天($${c[5].toLocaleString()})`,
-    cnt.cny && `春節${cnt.cny}天($${cnyU.toLocaleString()}${disc.label ? `・${disc.label}` : ""})`
-  ].filter(Boolean);
+  let parts = isMonthly
+    ? [`月租優惠方案 30 天($${c[9].toLocaleString()})`]
+    : [
+        ...(longU && normDays ? [`${days >= 7 ? "7" : "3"}天起優惠${normDays}天($${longU.toLocaleString()})`] : [
+          cnt.wkdy && `平日${cnt.wkdy}天($${c[3].toLocaleString()})`,
+          cnt.wknd && `假日${cnt.wknd}天($${c[4].toLocaleString()})`
+        ]),
+        cnt.hol && `連假${cnt.hol}天($${c[5].toLocaleString()})`,
+        cnt.cny && `春節${cnt.cny}天($${cnyU.toLocaleString()}${disc.label ? `・${disc.label}` : ""})`
+      ].filter(Boolean);
 
+  let dep = getDepositInfo(c, days);
+  let addonHtml = addons.length
+    ? `<br><strong style="color:#0f766e">➕ 加購項目：${addons.map(x => `${x.name} $${x.cost.toLocaleString()}`).join("、")}</strong>`
+    : "";
   let ins = `限駛${c[10] || (isLux ? 300 : 400)}km/日(超額$${c[11] || (isLux ? 10 : 5)}/km)｜附自負額$${isLux ? "5萬" : "3萬"}丙式車體險${isLux ? "（不附安心服務；本國籍提供吉時保、外籍加購 KLOOK 保險）" : ""}`;
 
   desc.innerHTML = `${c[1]} ｜ 共 ${days} 天 <small style="font-weight:400;color:#64748b">(總計 ${hrs} 小時)</small>`;
-  det.innerHTML = `${parts.join(" ＋ ")}<br><span style="color:#475569">${ins}</span>`;
+  det.innerHTML = `${parts.join(" ＋ ")}${dep.note ? `<br><strong style="color:#b45309">💰 ${dep.note}</strong>` : ""}${addonHtml}<br><span style="color:#475569">${ins}</span>`;
   tot.textContent = `$${sum.toLocaleString()}`;
-  quote = ["【租車報價單】", `車型：${c[1]}`, `取車：${sD.value} ${sT.value}`, `還車：${eD.value} ${eT.value}`, `天數：共 ${days} 天`, `總金額：$${sum.toLocaleString()}`, inCny && r?.notice_text].filter(Boolean).join("\n");
+  quote = [
+    "【租車報價單】",
+    `車型：${c[1]}`,
+    `取車：${sD.value} ${sT.value}`,
+    `還車：${eD.value} ${eT.value}`,
+    `天數：共 ${days} 天`,
+    `總金額：$${sum.toLocaleString()}`,
+    dep.amount > 0 && `押金：$${dep.amount.toLocaleString()}`,
+    ...addons.map(x => `${x.name}：$${x.cost.toLocaleString()}`),
+    inCny && r?.notice_text
+  ].filter(Boolean).join("\n");
+  updateMultiBar();
   renderGantt();
 }
 
@@ -416,6 +510,7 @@ fetch("price.json?v=" + Date.now()).then(r => r.json()).then(async base => {
     }
   } catch {}
 
+  initAddonBar();
   D.cars.forEach((c, i) => car.add(new Option(c[1], i)));
   renderPriceTable();
 
