@@ -2,6 +2,7 @@ let D = null, EV = [], gStart = null, lastSD = "", quote = "", hasWarn = false, 
 const BUF = 2 * 36e5, DEF_GAS = "https://google.com";
 const pad = n => String(n).padStart(2, "0");
 const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (ds, n) => { let d = new Date(ds + "T12:00:00"); d.setDate(d.getDate() + n); return fmt(d); };
 const fmtT = t => { let s = String(t || "0000").replace(":", "").padStart(4, "0"); return `${s.slice(0, 2)}:${s.slice(2, 4)}`; };
 const codeOf = c => c[2].split("/")[1] || c[2];
 const dayType = ds => D.cny.includes(ds) ? "cny" : D.hol.includes(ds) ? "hol" : [0, 5, 6].includes(new Date(ds + "T12:00:00").getDay()) ? "wknd" : "wkdy";
@@ -16,7 +17,7 @@ function cnyDisc(days) {
 
 function chkHr(ds, ts, lbl) {
   let r = D.cny_rules || {};
-  if ((r.closed_dates || []).includes(ds)) return `${lbl} (${ds}) 為春節公休日，門市全天不營業`;
+  if ((r.closed_dates || []).includes(ds)) return `${lbl} (${ds}) 為門市公休日，全天不營業`;
   let end = (r.early_close_dates || []).includes(ds) ? (r.early_close_time || "17:00") : (dayType(ds) === "wkdy" ? D.hours.weekday[1] : D.hours.weekend_holiday[1]);
   return (ts < "09:00" || ts > end) ? `${lbl} (${ds} ${ts}) 超出當日營業時間 (09:00–${end})` : "";
 }
@@ -39,6 +40,9 @@ function toggleAdmin() {
   edHol.value = (D.hol || []).join(", ");
   edCny.value = (D.cny || []).join(", ");
   edFleet.value = Object.entries(D.fleet || {}).map(([k, v]) => `${k}: ${v.join(", ")}`).join("\n");
+  edClosed.value = (D.cny_rules?.closed_dates || []).join(", ");
+  edEarlyDates.value = (D.cny_rules?.early_close_dates || []).join(", ");
+  edEarlyTime.value = D.cny_rules?.early_close_time || "17:00";
   edCnyRules.value = (D.cny_rules?.periods || []).map(p => `${p.label}|${p.start}|${p.end}|${p.tiers.map(t => `${t.min_days}:${t.rate}`).join(",")}`).join("\n");
   edShortDate.value = D.cny_rules?.open_short_date || "2027-02-01";
   renderPriceTable();
@@ -51,14 +55,68 @@ function exitAdmin() {
   renderPriceTable();
 }
 
+async function importGovCal() {
+  let yr = govYear.value;
+  syncGovBtn.disabled = true;
+  syncGovBtn.textContent = "抓取政府行事曆中...";
+  try {
+    let raw = await (await fetch(`https://jsdelivr.net{yr}.json`)).json();
+    let days = raw.map(x => ({
+      ds: `${x.date.slice(0, 4)}-${x.date.slice(4, 6)}-${x.date.slice(6, 8)}`,
+      isHol: x.isHoliday,
+      desc: x.description || ""
+    }));
+
+    let blocks = [], cur = [];
+    days.forEach(d => {
+      if (d.isHol) cur.push(d);
+      else if (cur.length) { blocks.push(cur); cur = []; }
+    });
+    if (cur.length) blocks.push(cur);
+
+    let cnySet = new Set(), holSet = new Set(), closedArr = [], earlyArr = [];
+    blocks.forEach(b => {
+      let hasNamed = b.some(x => x.desc);
+      if (!hasNamed) return;
+      let isCnyBlk = b.some(x => /除夕|春節|初一|初二|初三|初四|初五|小年夜/.test(x.desc));
+      if (isCnyBlk) {
+        cnySet.add(addDays(b[0].ds, -2));
+        cnySet.add(addDays(b[0].ds, -1));
+        b.forEach(x => {
+          cnySet.add(x.ds);
+          if (/除夕|初二/.test(x.desc)) earlyArr.push(x.ds);
+          if (/初一/.test(x.desc)) closedArr.push(x.ds);
+        });
+      } else {
+        holSet.add(addDays(b[0].ds, -1));
+        b.forEach(x => holSet.add(x.ds));
+      }
+    });
+
+    let keepOld = arr => arr.filter(d => !d.startsWith(yr + "-"));
+    edHol.value = [...new Set([...keepOld(edHol.value.split(/[\s,，]+/).filter(Boolean)), ...holSet])].sort().join(", ");
+    edCny.value = [...new Set([...keepOld(edCny.value.split(/[\s,，]+/).filter(Boolean)), ...cnySet])].sort().join(", ");
+    if (closedArr.length) edClosed.value = [...new Set([...keepOld(edClosed.value.split(/[\s,，]+/).filter(Boolean)), ...closedArr])].sort().join(", ");
+    if (earlyArr.length) edEarlyDates.value = [...new Set([...keepOld(edEarlyDates.value.split(/[\s,，]+/).filter(Boolean)), ...earlyArr])].sort().join(", ");
+
+    alert(`✅ 已成功匯入 ${yr} 年政府行事曆！\n• 國定連假已自動往前加 1 天 (T-1)\n• 春節期間已自動往前加 2 天 (T-2)，並自動帶入除夕/初二提早打烊與初一公休\n\n請確認無誤後，按「💾 儲存並發布更新」即可生效！`);
+  } catch {
+    alert(`❌ 無法取得 ${yr} 年政府行事曆（可能行政院尚未公布該年度日曆表，或網路異常）。`);
+  } finally {
+    syncGovBtn.disabled = false;
+    syncGovBtn.textContent = "🔄 自動匯入政府行事曆 (T-1/T-2)";
+  }
+}
+
 async function saveAdmin() {
   let next = JSON.parse(JSON.stringify(D));
   document.querySelectorAll(".num-in").forEach(inp => {
     let v = Number(inp.value);
     if (!isNaN(v) && v >= 0) next.cars[inp.dataset.r][inp.dataset.c] = v;
   });
-  next.hol = edHol.value.split(/[\s,，]+/).map(s => s.trim()).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s));
-  next.cny = edCny.value.split(/[\s,，]+/).map(s => s.trim()).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s));
+  const parseDates = str => str.split(/[\s,，]+/).map(s => s.trim()).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s));
+  next.hol = parseDates(edHol.value);
+  next.cny = parseDates(edCny.value);
   let fl = {};
   edFleet.value.split("\n").forEach(line => {
     let [k, rest] = line.split(/[:：]/);
@@ -67,6 +125,9 @@ async function saveAdmin() {
   if (Object.keys(fl).length) next.fleet = fl;
 
   if (!next.cny_rules) next.cny_rules = {};
+  next.cny_rules.closed_dates = parseDates(edClosed.value);
+  next.cny_rules.early_close_dates = parseDates(edEarlyDates.value);
+  next.cny_rules.early_close_time = edEarlyTime.value || "17:00";
   next.cny_rules.open_short_date = edShortDate.value || "2027-02-01";
   next.cny_rules.periods = edCnyRules.value.split("\n").map(line => {
     let [label, start, end, tierStr] = line.split("|").map(s => (s || "").trim());
@@ -90,7 +151,7 @@ async function saveAdmin() {
     priceVer.textContent = "● 雲端最新價格";
     exitAdmin();
     calc();
-    alert("✅ 價格、連假與春節折數設定已成功發布！所有同事重新整理網頁即可看到最新報價。");
+    alert("✅ 所有價格、政府行事曆、特殊營業時間與春節折數已成功發布！");
   } catch {
     alert("❌ 連線失敗，請檢查網路或 GAS 部署狀態！");
   } finally {
