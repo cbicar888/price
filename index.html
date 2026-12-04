@@ -28,7 +28,7 @@
     <div class="r"><div id="det" style="font-size:.88rem"></div><div><span class="p" id="tot">$0</span> <button onclick="cp()">複製報價</button></div></div>
   </div>
   <div class="b" style="overflow-x:auto"><table><thead><tr><th>級距</th><th>廠牌/車款</th><th>排氣/代號</th><th>平日</th><th>假日</th><th>連假</th><th>春節</th><th>3天起</th><th>7天起</th><th>月租</th></tr></thead><tbody id="tb"></tbody></table></div>
-  <div class="b" style="font-size:.8rem;color:#475569"><b>注意事項：</b>每日限駛 400km（超額$5/km）：VS/YS/YC/BYC/ECC/ST5/ST7｜限駛 300km（超額$10/km）：ES/CW/AF/VT。全車系附有自負額$5萬丙式車體險（不附安心服務）；台灣人吉時保、外國人加KLOOK保險；長天期優惠不適用連假與春節。</div>
+  <div class="b" style="font-size:.8rem;color:#475569"><b>注意事項：</b>每日限駛 400km（超額$5/km）：VS/YS/YC/BYC/ECC/ST5/ST7（附有自負額$3萬丙式車體險）｜限駛 300km（超額$10/km）：ES/CW/AF/VT（附有自負額$5萬丙式車體險）。全車系不附安心服務；台灣人吉時保、外國人加KLOOK保險；長天期優惠不適用連假與春節。</div>
 </div>
 <script>
 let D, msg="", fmt=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -46,13 +46,13 @@ function calc(){
   if(isNaN(diffMs)||diffMs<=0){det.innerHTML="⚠️ 還車時間須晚於取車時間";tot.textContent="$0";msg="";return;}
   let hrs=Math.round(diffMs/36e5*10)/10, wd=0,we=0,ho=0,cn=0,CNY=new Set(D.cny),HOL=new Set(D.hol);
   for(let i=0;i<days;i++){let d=new Date(s);d.setDate(s.getDate()+i);let ds=fmt(d),w=d.getDay();CNY.has(ds)?cn++:HOL.has(ds)?ho++:(w==0||w>4)?we++:wd++;}
-  let sum=0,desc="";
+  let sum=0,desc="",ded=c[0].startsWith("豪華")?"5萬":"3萬";
   if(days>=7&&!ho&&!cn){sum=days*c[8];desc=`7天以上優惠：${days}天×$${c[8]}`;}
   else if(days>=3&&!ho&&!cn){sum=days*c[7];desc=`3天以上優惠：${days}天×$${c[7]}`;}
   else{sum=wd*c[3]+we*c[4]+ho*c[5]+cn*c[6];desc=[wd?`平日${wd}天($${c[3]})`:"",we?`假日${we}天($${c[4]})`:"",ho?`連假${ho}天($${c[5]})`:"",cn?`春節${cn}天($${c[6]})`:""].filter(Boolean).join(" + ");}
-  det.innerHTML=`<b>${c[1]}</b>｜共 ${days} 天 <small style="color:#64748b">(總計 ${hrs} 小時)</small><br>${desc}<br><small>限駛${c[10]}km/日(超額$${c[11]}/km)｜附自負額$5萬丙式險</small>`;
-  total.textContent="$"+sum.toLocaleString();
-  msg=`【租車報價】${c[1]}\n取車：${sD.value} ${sT.value}\n還車：${eD.value} ${eT.value}\n租期：共 ${days} 天 (${hrs} 小時)\n明細：${desc}\n總金額：$${sum.toLocaleString()}`;
+  det.innerHTML=`<b>${c[1]}</b>｜共 ${days} 天 <small style="color:#64748b">(總計 ${hrs} 小時)</small><br>${desc}<br><small>限駛${c[10]}km/日(超額$${c[11]}/km)｜附自負額$${ded}丙式險</small>`;
+  tot.textContent="$"+sum.toLocaleString();
+  msg=`【租車報價】${c[1]}\n取車：${sD.value} ${sT.value}\n還車：${eD.value} ${eT.value}\n租期：共 ${days} 天 (${hrs} 小時)\n明細：${desc}\n總金額：$${sum.toLocaleString()}\n※限駛${c[10]}km/日(超額$${c[11]}/km)，附自負額$${ded}丙式險(不附安心服務)`;
 }
 function cp(){if(msg)navigator.clipboard.writeText(msg).then(()=>alert("已複製報價！"));}
 </script></body></html>
