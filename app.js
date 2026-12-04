@@ -100,10 +100,19 @@ async function importGovCal() {
     }
     if (!days) throw new Error("not found");
 
+    // 偵測「請一休四」橋接日（前後兩天皆為放假日，夾在中間的單一上班日）
     let holMap = new Set(days.filter(d => d.isHol).map(d => d.ds));
+    let bridgeSet = new Set();
+    days.forEach(d => {
+      if (!d.isHol && holMap.has(addDays(d.ds, -1)) && holMap.has(addDays(d.ds, 1))) {
+        bridgeSet.add(d.ds);
+      }
+    });
+
+    // 將連假與「請一休四橋接日」串成完整連續假期區塊
     let blocks = [], cur = [];
     days.forEach(d => {
-      if (d.isHol) cur.push(d);
+      if (d.isHol || bridgeSet.has(d.ds)) cur.push(d);
       else if (cur.length) { blocks.push(cur); cur = []; }
     });
     if (cur.length) blocks.push(cur);
@@ -116,19 +125,11 @@ async function importGovCal() {
         cnySet.add(addDays(b[0].ds, -1));
         b.forEach(x => cnySet.add(x.ds));
       } else if (b.length === 1) {
-        let ds = b[0].ds;
-        // 檢查前後是否僅間隔 1 個工作日就接到週末/假日（請 1 休 4，如週二教師節）
-        let nearHol = holMap.has(addDays(ds, -2)) || holMap.has(addDays(ds, 2));
-        if (nearHol) {
-          holSet.add(addDays(ds, -1));
-          holSet.add(ds);
-        } else {
-          // 前後都間隔 2 天以上（如週三端午/中秋）：當日與前一天(T-1)歸類為一般假日
-          wkndHolSet.add(addDays(ds, -1));
-          wkndHolSet.add(ds);
-        }
+        // 前後皆間隔 2 天以上的孤島單日假（如週三端午/中秋）：當日與前一天(T-1)歸類為一般假日
+        wkndHolSet.add(addDays(b[0].ds, -1));
+        wkndHolSet.add(b[0].ds);
       } else {
-        // 連續 2 天以上之國定連假：前一天(T-1)＋連假期間歸類為連假
+        // 連續假期 & 請一休四整段串接（含前一天 T-1，如週五～週二 或 週三～週日）：全部歸類為連假
         holSet.add(addDays(b[0].ds, -1));
         b.forEach(x => holSet.add(x.ds));
       }
@@ -145,7 +146,7 @@ async function importGovCal() {
     edHol.value = [...new Set(mergedHol)].join(", ");
     edCny.value = [...new Set([...keepOld(edCny.value.split(/[\s,，]+/).filter(Boolean)), ...cnySet])].sort().join(", ");
 
-    alert(`✅ 已成功匯入 ${yr} 年（民國${yr - 1911}年）政府行事曆！\n• 國定連假及請一休四準連假（如週二教師節）已加入連假＋T-1\n• 前後間隔兩天的單日國定假日（如週三端午/中秋）及前 1 天已標註為 (假)，套用一般假日價與 20:00 營業\n• 春節期間已自動往前加 2 天 (T-2)\n\n請確認無誤後，按「💾 儲存並發布更新」即可生效！`);
+    alert(`✅ 已成功匯入 ${yr} 年（民國${yr - 1911}年）政府行事曆！\n• 國定連假及「請一休四」整段假期（含 T-1，如週五～週二、週三～週日）已加入連假\n• 前後間隔兩天的單日國定假日（如週三端午/中秋）及前 1 天已標註為 (假)，套用一般假日價與 20:00 營業\n• 春節期間已自動往前加 2 天 (T-2)\n\n請確認無誤後，按「💾 儲存並發布更新」即可生效！`);
   } catch {
     alert(`❌ 尚未取得 ${yr} 年（民國${yr - 1911}年）政府行事曆，請先手動輸入日期。`);
   } finally {
