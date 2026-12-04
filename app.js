@@ -26,7 +26,7 @@ function calc() {
 
   if (isNaN(hrs) || hrs <= 0) {
     desc.textContent = "請確認取還時間（還車需晚於取車）"; det.textContent = ""; tot.textContent = "$0";
-    warnBox.style.display = "none"; stockMsg.innerHTML = ""; copyBtn.style.display = "none";
+    cnyBanner.style.display = warnBox.style.display = copyBtn.style.display = "none"; stockMsg.innerHTML = "";
     return renderGantt();
   }
 
@@ -34,11 +34,17 @@ function calc() {
   for (let i = 0; i < days; i++, cur.setDate(cur.getDate() + 1)) cnt[dayType(fmt(cur))]++;
 
   let inCny = cnt.cny > 0 || dayType(fmt(e)) === "cny", disc = cnyDisc(days), sp = cnt.hol > 0 || cnt.cny > 0;
+  let r = D.cny_rules, now = fmt(new Date()), ac = r?.periods?.find(p => now >= p.start && now <= p.end);
+  if (inCny && r && now < r.open_short_date) {
+    cnyBanner.textContent = `${ac ? `🎉 目前適用【${ac.label}】：春節租滿3天起享優惠！` : "📢 春節期間目前僅開放 3 天(含)以上預訂，"}（2027/02/01 起開放 1～2 日短租）`;
+    cnyBanner.style.display = "block";
+  } else cnyBanner.style.display = "none";
+
   let cnyU = Math.round(c[6] * disc.rate);
   let sum = (!sp && days >= 7) ? c[8] * days : (!sp && days >= 3) ? c[7] * days : (cnt.wkdy * c[3] + cnt.wknd * c[4] + cnt.hol * c[5] + cnt.cny * cnyU);
 
   let warns = [chkHr(sD.value, sT.value, "取車時間"), chkHr(eD.value, eT.value, "還車時間")].filter(Boolean);
-  if (inCny && days < 3 && fmt(new Date()) < (D.cny_rules?.open_short_date || "2027-02-01"))
+  if (inCny && days < 3 && now < (r?.open_short_date || "2027-02-01"))
     warns.push("春節期間（2027/02/03～02/10）目前僅開放 3 天(含)以上預訂，2027/02/01 起才開放 1～2 日單租");
 
   let plates = D.fleet?.[codeOf(c)] || [], reqEB = new Date(+e + BUF);
@@ -52,7 +58,7 @@ function calc() {
   hasWarn = warns.length > 0;
   warnBox.innerHTML = hasWarn ? "⚠️ <strong>提醒事項：</strong><br>• " + warns.join("<br>• ") : "";
   warnBox.style.display = hasWarn ? "block" : "none";
-  copyBtn.style.display = soldOut ? "none" : "inline-block";
+  copyBtn.style.display = "inline-block";
 
   let parts = (!sp && days >= 7) ? [`7天以上優惠價($${c[8].toLocaleString()}/日)`]
             : (!sp && days >= 3) ? [`3天以上優惠價($${c[7].toLocaleString()}/日)`]
@@ -63,12 +69,12 @@ function calc() {
   desc.innerHTML = `${c[1]} ｜ 共 ${days} 天 <small style="font-weight:400;color:#64748b">(總計 ${hrs} 小時)</small>`;
   det.innerHTML = `${parts.join(" ＋ ")}<br><span style="color:#475569">${ins}</span>`;
   tot.textContent = `$${sum.toLocaleString()}`;
-  quote = ["【租車報價單】", `車型：${c[1]}`, `取車：${sD.value} ${sT.value}`, `還車：${eD.value} ${eT.value}`, `天數：共 ${days} 天（${parts.join("＋")}）`, `總金額：$${sum.toLocaleString()}`, `方案內容：${ins}`, inCny && D.cny_rules?.notice_text].filter(Boolean).join("\n");
+  quote = ["【租車報價單】", `車型：${c[1]}`, `取車：${sD.value} ${sT.value}`, `還車：${eD.value} ${eT.value}`, `天數：共 ${days} 天（${parts.join("＋")}）`, `總金額：$${sum.toLocaleString()}`, `方案內容：${ins}`, inCny && r?.notice_text].filter(Boolean).join("\n");
   renderGantt();
 }
 
 function cp() {
-  if (soldOut) return alert("該車型此時段已無空車，無法複製報價！");
+  if (soldOut && !confirm("該車型此時段目前庫存已滿，確定仍要複製報價嗎？")) return;
   if (hasWarn && !confirm("目前試算時間或天數有違反門市規則的警告，確定仍要複製報價嗎？")) return;
   navigator.clipboard.writeText(quote).then(() => { let o = copyBtn.textContent; copyBtn.textContent = "已複製！"; setTimeout(() => copyBtn.textContent = o, 1200); });
 }
@@ -103,12 +109,6 @@ const resetGantt = () => { gStart = sD.value ? new Date(sD.value + "T00:00:00") 
 
 fetch("price.json?v=" + Date.now()).then(r => r.json()).then(async data => {
   D = data;
-  let r = D.cny_rules, now = fmt(new Date()), ac = r?.periods?.find(p => now >= p.start && now <= p.end);
-  if (r && now < r.open_short_date) {
-    cnyBanner.textContent = `${ac ? `🎉 目前適用【${ac.label}】：春節租滿3天起享優惠！` : "📢 春節期間目前僅開放 3 天(含)以上預訂，"}（2027/02/01 起開放 1～2 日短租）`;
-    cnyBanner.style.display = "block";
-  }
-
   D.cars.forEach((c, i) => {
     car.add(new Option(c[1], i));
     tb.innerHTML += `<tr onclick="car.value=${i};calc();scrollTo({top:0,behavior:'smooth'})"><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td><td>$${c[6].toLocaleString()}</td><td>$${c[3].toLocaleString()}</td><td>$${c[4].toLocaleString()}</td><td>$${c[5].toLocaleString()}</td><td>$${c[7].toLocaleString()}</td><td>$${c[8].toLocaleString()}</td><td>$${c[9].toLocaleString()}</td></tr>`;
