@@ -22,7 +22,7 @@ function chkHr(ds, ts, lbl) {
 }
 
 function renderPriceTable() {
-  const cols =;
+  const cols = "6,3,4,5,7,8,9".split(",");
   tb.innerHTML = D.cars.map((c, i) => isAdmin
     ? `<tr><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td>${cols.map(k => `<td><input type="number" class="num-in" data-r="${i}" data-c="${k}" value="${c[k]}"></td>`).join("")}</tr>`
     : `<tr onclick="car.value=${i};calc();scrollTo({top:0,behavior:'smooth'})"><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td>${cols.map(k => `<td>$${c[k].toLocaleString()}</td>`).join("")}</tr>`
