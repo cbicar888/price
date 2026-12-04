@@ -1,10 +1,11 @@
-let D = null, EV = [], gStart = null, lastSD = "", quote = "", hasWarn = false, soldOut = false;
+let D = null, EV = [], gStart = null, lastSD = "", quote = "", hasWarn = false, soldOut = false, isAdmin = false, adminPwd = "";
 const BUF = 2 * 36e5, DEF_GAS = "https://google.com";
 const pad = n => String(n).padStart(2, "0");
 const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const fmtT = t => { let s = String(t || "0000").replace(":", "").padStart(4, "0"); return `${s.slice(0, 2)}:${s.slice(2, 4)}`; };
 const codeOf = c => c[2].split("/")[1] || c[2];
 const dayType = ds => D.cny.includes(ds) ? "cny" : D.hol.includes(ds) ? "hol" : [0, 5, 6].includes(new Date(ds + "T12:00:00").getDay()) ? "wknd" : "wkdy";
+const gasUrl = () => (D?.gas_url && D.gas_url.includes("/macros/")) ? D.gas_url : DEF_GAS;
 
 function cnyDisc(days) {
   let now = fmt(new Date()), p = (D.cny_rules?.periods || []).find(x => now >= x.start && now <= x.end);
@@ -20,6 +21,69 @@ function chkHr(ds, ts, lbl) {
   return (ts < "09:00" || ts > end) ? `${lbl} (${ds} ${ts}) 超出當日營業時間 (09:00–${end})` : "";
 }
 
+function renderPriceTable() {
+  const cols =;
+  tb.innerHTML = D.cars.map((c, i) => isAdmin
+    ? `<tr><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td>${cols.map(k => `<td><input type="number" class="num-in" data-r="${i}" data-c="${k}" value="${c[k]}"></td>`).join("")}</tr>`
+    : `<tr onclick="car.value=${i};calc();scrollTo({top:0,behavior:'smooth'})"><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td>${cols.map(k => `<td>$${c[k].toLocaleString()}</td>`).join("")}</tr>`
+  ).join("");
+}
+
+function toggleAdmin() {
+  if (isAdmin) return exitAdmin();
+  let pwd = prompt("請輸入價格管理密碼：");
+  if (!pwd) return;
+  adminPwd = pwd;
+  isAdmin = true;
+  adminPanel.style.display = "block";
+  edHol.value = (D.hol || []).join(", ");
+  edCny.value = (D.cny || []).join(", ");
+  edFleet.value = Object.entries(D.fleet || {}).map(([k, v]) => `${k}: ${v.join(", ")}`).join("\n");
+  renderPriceTable();
+  adminPanel.scrollIntoView({ behavior: "smooth" });
+}
+
+function exitAdmin() {
+  isAdmin = false;
+  adminPanel.style.display = "none";
+  renderPriceTable();
+}
+
+async function saveAdmin() {
+  let next = JSON.parse(JSON.stringify(D));
+  document.querySelectorAll(".num-in").forEach(inp => {
+    let v = Number(inp.value);
+    if (!isNaN(v) && v >= 0) next.cars[inp.dataset.r][inp.dataset.c] = v;
+  });
+  next.hol = edHol.value.split(/[\s,，]+/).map(s => s.trim()).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s));
+  next.cny = edCny.value.split(/[\s,，]+/).map(s => s.trim()).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s));
+  let fl = {};
+  edFleet.value.split("\n").forEach(line => {
+    let [k, rest] = line.split(/[:：]/);
+    if (k && rest) fl[k.trim().toUpperCase()] = rest.split(/[,，\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
+  });
+  if (Object.keys(fl).length) next.fleet = fl;
+
+  saveAdminBtn.disabled = true;
+  saveAdminBtn.textContent = "儲存中...";
+  try {
+    let res = await (await fetch(gasUrl(), {
+      method: "POST",
+      body: JSON.stringify({ action: "savePrice", pwd: adminPwd, priceData: next })
+    })).json();
+    if (!res.ok) return alert(res.msg || "儲存失敗，請確認密碼是否正確！");
+    D = next;
+    priceVer.textContent = "● 雲端最新價格";
+    exitAdmin();
+    calc();
+    alert("✅ 價格與連假設定已成功發布！所有同事重新整理網頁即可看到最新報價。");
+  } catch {
+    alert("❌ 連線失敗，請檢查網路或 GAS 部署狀態！");
+  } finally {
+    saveAdminBtn.disabled = false;
+    saveAdminBtn.textContent = "💾 儲存並發布更新";
+  }
+}
 function calc() {
   if (!D) return;
   if (sD.value && sD.value !== lastSD) {
@@ -119,19 +183,25 @@ function renderGantt() {
 const shiftGantt = n => { gStart.setDate(gStart.getDate() + n); renderGantt(); };
 const resetGantt = () => { gStart = sD.value ? new Date(sD.value + "T00:00:00") : new Date(); renderGantt(); };
 
-fetch("price.json?v=" + Date.now()).then(r => r.json()).then(async data => {
-  D = data;
-  D.cars.forEach((c, i) => {
-    car.add(new Option(c[1], i));
-    tb.innerHTML += `<tr onclick="car.value=${i};calc();scrollTo({top:0,behavior:'smooth'})"><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td><td>$${c[6].toLocaleString()}</td><td>$${c[3].toLocaleString()}</td><td>$${c[4].toLocaleString()}</td><td>$${c[5].toLocaleString()}</td><td>$${c[7].toLocaleString()}</td><td>$${c[8].toLocaleString()}</td><td>$${c[9].toLocaleString()}</td></tr>`;
-  });
+fetch("price.json?v=" + Date.now()).then(r => r.json()).then(async base => {
+  D = base;
+  try {
+    let cloud = await (await fetch(gasUrl() + "?action=getPrice")).json();
+    if (cloud && Array.isArray(cloud.cars) && cloud.cars.length) {
+      D = cloud;
+      priceVer.textContent = "● 雲端最新價格";
+    }
+  } catch {}
+
+  D.cars.forEach((c, i) => car.add(new Option(c[1], i)));
+  renderPriceTable();
 
   let t = new Date(), n = new Date(t); n.setDate(t.getDate() + 1);
   sD.value = fmt(t); eD.value = fmt(n); calc();
 
   let aliases = { YS5632: "YC5632", ...(D.plate_alias || {}) };
   try {
-    let raw = await (await fetch(D.gas_url?.includes("/macros/") ? D.gas_url : DEF_GAS)).json();
+    let raw = await (await fetch(gasUrl())).json();
     EV = (Array.isArray(raw) ? raw : (raw.events || raw.data || [])).map(v => {
       let c = String(v.customer || ""), rawP = String(v.plate || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), plate = aliases[rawP] || rawP;
       if (/取消|驗車|看診|生日/.test(c) || !plate || !v.startYMD || !v.endYMD) return null;
