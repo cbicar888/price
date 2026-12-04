@@ -6,9 +6,9 @@
 <style>
   body{font-family:system-ui,sans-serif;background:#f1f5f9;color:#1e293b;margin:0;padding:14px}
   .w{max-width:960px;margin:auto}.b{background:#fff;border-radius:10px;padding:16px;margin-bottom:14px;box-shadow:0 2px 6px rgba(0,0,0,.06)}
-  h1{font-size:1.3rem;margin:0 0 6px;color:#1e3a8a}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
-  select,input{width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box}
-  .r{margin-top:12px;padding:12px;background:#eff6ff;border-radius:8px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center}
+  h1{font-size:1.3rem;margin:0 0 6px;color:#1e3a8a}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
+  select,input{width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box;font-size:.92rem}
+  .r{margin-top:12px;padding:12px;background:#eff6ff;border-radius:8px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
   .p{font-size:1.6rem;font-weight:800;color:#dc2626}button{background:#1e3a8a;color:#fff;border:0;padding:8px 14px;border-radius:6px;font-weight:600;cursor:pointer}
   table{width:100%;border-collapse:collapse;font-size:.86rem;min-width:700px}th,td{padding:8px 5px;text-align:center;border-bottom:1px solid #e2e8f0}
   th{background:#1e293b;color:#fff}td:nth-child(2){text-align:left;font-weight:700}tr:hover{background:#f8fafc;cursor:pointer}
@@ -17,11 +17,13 @@
 <body><div class="w">
   <div class="b">
     <h1>🚗 門市優惠租車報價（至 2027/06/30 止）</h1>
-    <p style="font-size:.82rem;color:#b45309;margin:0 0 12px">平日：週一至四｜假日：週五至日｜連假：國定假日前1天＋連假｜春節：除夕前2天＋過年</p>
+    <p style="font-size:.82rem;color:#b45309;margin:0 0 12px">平日：週一至四｜假日：週五至日｜連假：國定假日前1天＋連假｜春節：除夕前2天＋過年（滿24小時為1日，超時進位1日）</p>
     <div class="g">
       <div><small>車型</small><select id="car"></select></div>
       <div><small>取車日</small><input type="date" id="sD"></div>
+      <div><small>取車時間</small><input type="time" id="sT" value="12:00"></div>
       <div><small>還車日</small><input type="date" id="eD"></div>
+      <div><small>還車時間</small><input type="time" id="eT" value="12:00"></div>
     </div>
     <div class="r"><div id="det" style="font-size:.88rem"></div><div><span class="p" id="tot">$0</span> <button onclick="cp()">複製報價</button></div></div>
   </div>
@@ -29,27 +31,28 @@
   <div class="b" style="font-size:.8rem;color:#475569"><b>注意事項：</b>每日限駛 400km（超額$5/km）：VS/YS/YC/BYC/ECC/ST5/ST7｜限駛 300km（超額$10/km）：ES/CW/AF/VT。全車系附有自負額$5萬丙式車體險（不附安心服務）；台灣人吉時保、外國人加KLOOK保險；長天期優惠不適用連假與春節。</div>
 </div>
 <script>
-let D, msg="", fmt=d=>d.toISOString().split("T")[0];
+let D, msg="", fmt=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 fetch("price.json?t="+Date.now()).then(r=>r.json()).then(d=>{
   D=d; D.cars.forEach((c,i)=>{
-    car.innerHTML+=`<option value="${i}">[${c[2]}] ${c[1]}</option>`;
+    car.innerHTML+=`<option value="${i}">${c[1]}</option>`;
     tb.innerHTML+=`<tr onclick="car.value=${i};calc()"><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td><td>$${c[3]}</td><td>$${c[4]}</td><td>$${c[5]}</td><td>$${c[6]}</td><td>$${c[7]}</td><td>$${c[8]}</td><td>$${c[9].toLocaleString()}</td></tr>`;
   });
   let t=new Date(); sD.value=fmt(t); t.setDate(t.getDate()+1); eD.value=fmt(t);
-  [car,sD,eD].forEach(e=>e.onchange=calc); calc();
+  [car,sD,sT,eD,eT].forEach(e=>e.onchange=calc); calc();
 });
 function calc(){
-  let c=D.cars[car.value], s=new Date(sD.value), e=new Date(eD.value), days=Math.round((e-s)/864e5);
-  if(days<=0){det.innerHTML="⚠️ 還車日須晚於取車日";tot.textContent="$0";return;}
-  let wd=0,we=0,ho=0,cn=0,CNY=new Set(D.cny),HOL=new Set(D.hol);
+  let c=D.cars[car.value], s=new Date(`${sD.value}T${sT.value||"00:00"}`), e=new Date(`${eD.value}T${eT.value||"00:00"}`);
+  let diffMs=e-s, days=Math.ceil(diffMs/864e5);
+  if(isNaN(diffMs)||diffMs<=0){det.innerHTML="⚠️ 還車時間須晚於取車時間";tot.textContent="$0";msg="";return;}
+  let hrs=Math.round(diffMs/36e5*10)/10, wd=0,we=0,ho=0,cn=0,CNY=new Set(D.cny),HOL=new Set(D.hol);
   for(let i=0;i<days;i++){let d=new Date(s);d.setDate(s.getDate()+i);let ds=fmt(d),w=d.getDay();CNY.has(ds)?cn++:HOL.has(ds)?ho++:(w==0||w>4)?we++:wd++;}
   let sum=0,desc="";
   if(days>=7&&!ho&&!cn){sum=days*c[8];desc=`7天以上優惠：${days}天×$${c[8]}`;}
   else if(days>=3&&!ho&&!cn){sum=days*c[7];desc=`3天以上優惠：${days}天×$${c[7]}`;}
   else{sum=wd*c[3]+we*c[4]+ho*c[5]+cn*c[6];desc=[wd?`平日${wd}天($${c[3]})`:"",we?`假日${we}天($${c[4]})`:"",ho?`連假${ho}天($${c[5]})`:"",cn?`春節${cn}天($${c[6]})`:""].filter(Boolean).join(" + ");}
-  det.innerHTML=`<b>${c[1]} (${c[2]})</b>｜共${days}天<br>${desc}<br><small>限駛${c[10]}km/日(超額$${c[11]}/km)｜附自負額$5萬丙式險</small>`;
-  tot.textContent="$"+sum.toLocaleString();
-  msg=`【租車報價】${c[1]} (${c[2]})\n日期：${sD.value}~${eD.value}(共${days}天)\n明細：${desc}\n總金額：$${sum.toLocaleString()}`;
+  det.innerHTML=`<b>${c[1]}</b>｜共 ${days} 天 <small style="color:#64748b">(總計 ${hrs} 小時)</small><br>${desc}<br><small>限駛${c[10]}km/日(超額$${c[11]}/km)｜附自負額$5萬丙式險</small>`;
+  total.textContent="$"+sum.toLocaleString();
+  msg=`【租車報價】${c[1]}\n取車：${sD.value} ${sT.value}\n還車：${eD.value} ${eT.value}\n租期：共 ${days} 天 (${hrs} 小時)\n明細：${desc}\n總金額：$${sum.toLocaleString()}`;
 }
 function cp(){if(msg)navigator.clipboard.writeText(msg).then(()=>alert("已複製報價！"));}
 </script></body></html>
