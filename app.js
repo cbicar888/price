@@ -48,21 +48,21 @@ function chkHr(ds, ts, lbl) {
 
 function initAddonBar() {
   if (document.getElementById("addonBar") || typeof car === "undefined") return;
-  let grid = car.closest(".grid") || car.parentElement?.parentElement;
-  if (!grid) return;
+  let target = typeof stockMsg !== "undefined" ? stockMsg : car.parentElement?.parentElement;
+  if (!target || !target.parentNode) return;
   let box = document.createElement("div");
   box.id = "addonBar";
-  box.style.cssText = "margin-top:10px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;";
+  box.style.cssText = "margin:10px 0;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;";
   box.innerHTML = `<span style="font-weight:700;color:#475569;">➕ 加購項目：</span>` + ADDONS.map(a =>
     `<label id="lbl_addon_${a.id}" style="display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer;font-weight:500;color:#1e293b;">
       <input type="checkbox" id="addon_${a.id}" onchange="calc()" style="width:15px;height:15px;cursor:pointer;">
       <span>${a.name} ($${a.rate}/天${a.maxDays < 999 ? `，上限${a.maxDays}天` : ""})</span>
     </label>`
   ).join("");
-  grid.parentNode.insertBefore(box, grid.nextSibling);
+  target.parentNode.insertBefore(box, target);
 }
 
-// 依據主選車型與多車勾選狀態，動態決定「安心服務」是否反灰鎖定
+// 依據上方主選車型與下方多車勾選狀態，智慧決定「安心服務」是否反灰鎖定
 function syncSafeAddonState() {
   if (!D) return;
   let selectedIdx = [...new Set([Number(car.value), ...multiSel])];
@@ -110,13 +110,13 @@ function clearMultiSel() {
 }
 function updateMultiBar() {
   let bar = document.getElementById("multiBar");
-  let btnWrap = document.getElementById("btnWrap");
-  if (!btnWrap) return;
+  let refBtn = typeof copyBtn !== "undefined" ? copyBtn : document.querySelector("button[onclick*='copy']");
+  if (!refBtn || !refBtn.parentNode) return;
   if (!bar) {
-    bar = document.createElement("div");
+    bar = document.createElement("span");
     bar.id = "multiBar";
-    bar.style.cssText = "display:none;align-items:center;gap:6px;";
-    btnWrap.appendChild(bar);
+    bar.style.cssText = "display:none;align-items:center;gap:6px;margin-left:8px;";
+    refBtn.parentNode.appendChild(bar);
   }
   let allIdx = [...new Set([Number(car.value), ...multiSel])];
   if (multiSel.size === 0) {
@@ -131,7 +131,7 @@ function updateMultiBar() {
   `;
 }
 
-function calcCarPrice(c, d0, d1, days, hasCny, disc) {
+function calcCarPrice(c, d0, days, hasCny, disc) {
   let sub = 0, [cat, name, spec, orig, wkdy, wknd, hol, d3, d7, m30] = c;
   if (!hasCny && days === 30 && m30) {
     sub = m30;
@@ -142,14 +142,14 @@ function calcCarPrice(c, d0, d1, days, hasCny, disc) {
       sub += r;
     }
   }
-  let tot = hasCny ? Math.round(sub * disc.rate) : sub;
+  let totAmt = hasCny ? Math.round(sub * disc.rate) : sub;
   let dep = (days === 30 && m30) ? m30 : (name.includes("ALPHARD") ? 20000 : 0);
-  return { name, tot, dep, isLux: isLuxCar(c) };
+  return { name, tot: totAmt, dep, isLux: isLuxCar(c) };
 }
 
 function cpMulti() {
   if (!D) return;
-  let d0 = sd.value, t0 = st.value, d1 = ed.value, t1 = et.value;
+  let d0 = sD.value, t0 = sT.value, d1 = eD.value, t1 = eT.value;
   let s = new Date(`${d0}T${t0}`), e = new Date(`${d1}T${t1}`);
   if (!(e > s)) return;
   let days = Math.ceil((e - s) / 864e5);
@@ -158,7 +158,7 @@ function cpMulti() {
   let disc = hasCny ? cnyDisc(days) : { rate: 1, label: "" };
 
   let allIdx = [...new Set([Number(car.value), ...multiSel])];
-  let results = allIdx.map(idx => calcCarPrice(D.cars[idx], d0, d1, days, hasCny, disc));
+  let results = allIdx.map(idx => calcCarPrice(D.cars[idx], d0, days, hasCny, disc));
   let normalCount = results.filter(r => !r.isLux).length;
   let luxCount = results.filter(r => r.isLux).length;
 
@@ -185,8 +185,7 @@ function cpMulti() {
     ...addonLines
   ];
 
-  let multiTxt = lines.join("\n");
-  navigator.clipboard?.writeText(multiTxt).then(() => {
+  navigator.clipboard?.writeText(lines.join("\n")).then(() => {
     let btn = document.getElementById("btnMultiCp");
     if (btn) {
       btn.textContent = "✅ 已複製多車報價";
@@ -203,14 +202,22 @@ function calc() {
     ? `限駛300km/日(超額$10/km)｜附自負額$5萬丙式車體險（不附安心服務；本國籍提供吉時保、外籍加購 KLOOK 保險）`
     : `限駛400km/日(超額$5/km)｜附自負額$3萬丙式車體險`;
 
-  let d0 = sd.value, t0 = st.value, d1 = ed.value, t1 = et.value;
+  let d0 = sD.value, t0 = sT.value, d1 = eD.value, t1 = eT.value;
+  if (d0 !== lastSD) { lastSD = d0; gStart = d0; }
   let s = new Date(`${d0}T${t0}`), e = new Date(`${d1}T${t1}`), hrs = (e - s) / 36e5;
   let w = [chkHr(d0, t0, "取車時間"), chkHr(d1, t1, "還車時間")].filter(Boolean);
   if (hrs <= 0) w.unshift("還車時間必須晚於取車時間");
-  warn.style.display = w.length ? "block" : "none";
-  warn.innerHTML = w.map(x => `⚠️ ${x}`).join("<br>");
   hasWarn = w.length > 0;
-  if (hrs <= 0) { res.innerHTML = `<div style="color:#c00">請調整還車時間</div>`; quote = ""; return; }
+  warnBox.style.display = hasWarn ? "block" : "none";
+  warnBox.innerHTML = w.map(x => `⚠️ ${x}`).join("<br>");
+
+  if (hrs <= 0) {
+    tot.textContent = "$0";
+    desc.textContent = "請選擇正確的取還車時間";
+    det.innerHTML = "";
+    quote = "";
+    return;
+  }
 
   let days = Math.ceil(hrs / 24), sub = 0, cnt = { wkdy: 0, wknd: 0, hol: 0, cny: 0, d3: 0, d7: 0 };
   let hasCny = false;
@@ -231,7 +238,7 @@ function calc() {
   }
 
   let disc = hasCny ? cnyDisc(days) : { rate: 1, label: "" };
-  let tot = hasCny ? Math.round(sub * disc.rate) : sub;
+  let finalTot = hasCny ? Math.round(sub * disc.rate) : sub;
   let dep = (days === 30 && m30) ? m30 : (name.includes("ALPHARD") ? 20000 : 0);
 
   let bd = isM30 ? [`月租專案30天($${m30.toLocaleString()})`] : [
@@ -247,17 +254,9 @@ function calc() {
   let addonItems = getSelectedAddons(days, isLux);
   let addonScreenStr = addonItems.length ? ` ｜ 加購：` + addonItems.map(a => `${a.name}$${a.cost.toLocaleString()}`).join("、") : "";
 
-  res.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-    <div>
-      <div style="font-size:15px;"><b>${name}</b> ｜ 共 <b>${days}</b> 天 <span style="color:#666;font-size:13px;">(總計 ${Math.round(hrs)} 小時)</span></div>
-      <div style="color:#555;font-size:13px;margin-top:4px;">${bd.join(" + ")}${addonScreenStr}</div>
-      <div style="color:#64748b;font-size:12px;margin-top:4px;">${insNote}</div>
-    </div>
-    <div id="btnWrap" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-      <div style="font-size:26px;font-weight:800;color:#1a56db;margin-right:4px;">$${tot.toLocaleString()}</div>
-      <button id="btnCp" onclick="cp()">📋 複製報價</button>
-    </div>
-  </div>`;
+  tot.textContent = `$${finalTot.toLocaleString()}`;
+  desc.innerHTML = `<b>${name}</b> ｜ 共 <b>${days}</b> 天 <span style="color:#666;font-size:13px;">(總計 ${Math.round(hrs)} 小時)</span>`;
+  det.innerHTML = `${bd.join(" + ")}${addonScreenStr}<div style="color:#64748b;font-size:12px;margin-top:4px;">${insNote}</div>`;
 
   let qLines = [
     "【租車報價單】",
@@ -265,23 +264,24 @@ function calc() {
     `取車：${d0} ${t0}`,
     `還車：${d1} ${t1}`,
     `天數：共 ${days} 天`,
-    `總金額：$${tot.toLocaleString()}`
+    `總金額：$${finalTot.toLocaleString()}`
   ];
   if (dep > 0) qLines.push(`押金：$${dep.toLocaleString()}`);
   addonItems.forEach(a => qLines.push(`${a.name}：$${a.cost.toLocaleString()}`));
   quote = qLines.join("\n");
 
   updateMultiBar();
-  renderAvail();
+  checkStock();
+  renderGantt();
 }
 
-function cp() {
+function copyQuote() {
   if (!quote) return;
   if (soldOut) { alert("⚠️ 該時段已無空車，無法複製單車報價！"); return; }
   if (hasWarn && !confirm("⚠️ 目前有營業時間警示，確定仍要複製報價嗎？")) return;
   navigator.clipboard?.writeText(quote).then(() => {
-    btnCp.textContent = "✅ 已複製";
-    setTimeout(() => btnCp.textContent = "📋 複製報價", 1500);
+    copyBtn.textContent = "✅ 已複製";
+    setTimeout(() => copyBtn.textContent = "📋 複製報價", 1500);
   });
 }
 const toMs = (ds, ts) => new Date(`${ds}T${fmtT(ts)}:00`).getTime();
@@ -294,11 +294,12 @@ function evMatches(ev, c) {
   let code = codeOf(c), ep = normPlate(ev.plate);
   return ep ? (D.plates[code] || []).includes(ep) : (ev.summary || "").toUpperCase().includes(code);
 }
-function renderAvail() {
+
+function checkStock() {
   if (!D) return;
   let c = D.cars[car.value], code = codeOf(c), all = D.plates[code] || [];
-  let s = toMs(sd.value, st.value), e = toMs(ed.value, et.value);
-  if (!(e > s)) { avail.innerHTML = ""; return; }
+  let s = toMs(sD.value, sT.value), e = toMs(eD.value, eT.value);
+  if (!(e > s)) { stockMsg.style.display = "none"; return; }
   let busy = new Set(), unknown = 0;
   EV.forEach(ev => {
     if (!evMatches(ev, c)) return;
@@ -307,24 +308,24 @@ function renderAvail() {
   });
   let free = all.filter(p => !busy.has(p)), rem = Math.max(0, free.length - unknown);
   soldOut = rem === 0;
-  let btnCpEl = document.getElementById("btnCp");
-  if (btnCpEl) btnCpEl.style.display = soldOut ? "none" : "inline-block";
-  avail.className = "avail " + (rem ? "ok" : "no");
-  avail.innerHTML = rem
+  if (typeof copyBtn !== "undefined") copyBtn.style.display = soldOut ? "none" : "inline-block";
+  stockMsg.style.display = "block";
+  stockMsg.className = "stock-msg " + (rem ? "stock-ok" : "stock-no");
+  stockMsg.innerHTML = rem
     ? `✅ <b>尚有空車（剩 ${rem}/${all.length} 台）</b>：可排車牌 ${free.join("、") || "待指定"}`
     : `❌ <b>此時段已無空車（0/${all.length} 台）</b>：請調整日期時間或改選其他車型`;
 }
 
 function renderGantt() {
   if (!D) return;
-  let s0 = gStart || sd.value, DAYS = 14, qS = toMs(sd.value, st.value), qE = toMs(ed.value, et.value);
+  let s0 = gStart || sD.value, DAYS = 14, qS = toMs(sD.value, sT.value), qE = toMs(eD.value, eT.value);
   let dates = Array.from({ length: DAYS }, (_, i) => addDays(s0, i));
-  let h = `<tr><th class="sticky-col" style="min-width:130px;text-align:left;background:#1e3a5f">車型 / 車牌</th>` +
+  let h = `<thead><tr><th class="sticky-col" style="min-width:130px;text-align:left;background:#1e3a5f">車型 / 車牌</th>` +
     dates.map(ds => {
       let d = new Date(ds + "T12:00:00"), w = "日一二三四五六"[d.getDay()];
       let cls = (dayType(ds) === "hol" || dayType(ds) === "cny") ? "g-hol" : dayType(ds) === "wknd" ? "g-wknd" : "";
       return `<th class="${cls}" style="min-width:64px">${ds.slice(5)}<br>(${w})</th>`;
-    }).join("") + `</tr>`;
+    }).join("") + `</tr></thead><tbody>`;
   let rows = "";
   D.cars.forEach(c => {
     let code = codeOf(c), ps = D.plates[code] || [];
@@ -341,15 +342,14 @@ function renderGantt() {
         }).join("") + `</tr>`;
     });
   });
-  gantt.innerHTML = h + rows;
-  gRange.textContent = `${dates[0]} ~ ${dates[DAYS - 1]}`;
+  ganttTbl.innerHTML = h + rows + `</tbody>`;
+  if (typeof gRange !== "undefined") gRange.textContent = `${dates[0]} ~ ${dates[DAYS - 1]}`;
 }
-function shiftGantt(n) { gStart = addDays(gStart || sd.value, n); renderGantt(); }
-function onDateChange() { gStart = sd.value; calc(); renderGantt(); }
+function shiftGantt(n) { gStart = addDays(gStart || sD.value, n); renderGantt(); }
+function resetGantt() { gStart = sD.value; renderGantt(); }
 
 function renderTbl() {
-  let multiTh = `<th style="width:44px;text-align:center;">報價</th>`;
-  let thead = `<tr>${multiTh}<th>級距</th><th>車型</th><th>排氣量/代碼</th><th>原價</th><th>平日</th><th>假日</th><th>連假</th><th>3天起</th><th>7天起</th><th>月租</th></tr>`;
+  let thead = `<tr><th style="width:44px;text-align:center;">報價</th><th>級距</th><th>車型</th><th>排氣量/代碼</th><th>原價</th><th>平日</th><th>假日</th><th>連假</th><th>3天起</th><th>7天起</th><th>月租</th></tr>`;
   let tbody = D.cars.map((c, idx) => {
     let chkCell = `<td style="text-align:center;"><input type="checkbox" class="multi-chk" data-idx="${idx}" ${multiSel.has(idx) ? "checked" : ""} onchange="toggleMultiCar(${idx}, this.checked)" style="width:16px;height:16px;cursor:pointer;"></td>`;
     let cells = c.map((v, i) => {
@@ -359,7 +359,9 @@ function renderTbl() {
     }).join("");
     return `<tr style="cursor:pointer" onclick="if(event.target.tagName!=='INPUT'){car.value=${idx};calc();window.scrollTo({top:0,behavior:'smooth'})}">${chkCell}${cells}</tr>`;
   }).join("");
-  tbl.innerHTML = thead + tbody;
+  let tableEl = tb.closest("table");
+  if (tableEl && tableEl.tHead) tableEl.tHead.innerHTML = thead;
+  tb.innerHTML = tbody;
   updateMultiBar();
 }
 function toggleAdmin() {
@@ -370,9 +372,9 @@ function toggleAdmin() {
     adminPwd = p.trim();
   }
   isAdmin = !isAdmin;
-  adminPanel.style.display = isAdmin ? "block" : "none";
-  btnAdmin.textContent = isAdmin ? "❌ 關閉管理模式" : "⚙️ 管理價格 / 連假";
-  btnAdmin.style.background = isAdmin ? "#475569" : "#d97706";
+  adminBox.style.display = isAdmin ? "block" : "none";
+  adminBtn.textContent = isAdmin ? "❌ 關閉管理模式" : "⚙️ 管理價格 / 連假";
+  adminBtn.style.background = isAdmin ? "#475569" : "#d97706";
   if (isAdmin) renderAdminDates();
   renderTbl();
 }
@@ -530,15 +532,17 @@ async function init() {
     let cr = await (await fetch(`${gasUrl()}?action=getConfig&t=${Date.now()}`)).json();
     if (cr && cr.config && cr.config.cars) {
       D = cr.config;
-      srcBadge.textContent = "● 雲端最新價格";
-      srcBadge.style.color = "#15803d";
+      if (typeof srcBadge !== "undefined") {
+        srcBadge.textContent = "● 雲端最新價格";
+        srcBadge.style.color = "#15803d";
+      }
     }
   } catch (e) {}
 
   let n = new Date(), tmr = new Date(n.getTime() + 864e5);
-  sd.value = fmt(n); ed.value = fmt(tmr);
-  st.value = et.value = "10:00";
-  gStart = sd.value;
+  sD.value = fmt(n); eD.value = fmt(tmr);
+  sT.value = eT.value = "10:00";
+  gStart = sD.value;
   car.innerHTML = D.cars.map((c, i) => `<option value="${i}">${c[1]} (${c[2]})</option>`).join("");
   initAddonBar();
   renderTbl();
@@ -547,12 +551,16 @@ async function init() {
   try {
     let r = await (await fetch(`${gasUrl()}?t=${Date.now()}`)).json();
     EV = r.events || [];
-    sync.textContent = `● 已同步 (${EV.length}筆預約)`;
-    sync.style.color = "#15803d";
-    renderAvail(); renderGantt();
+    if (typeof calStat !== "undefined") {
+      calStat.textContent = `● 已同步 (${EV.length}筆預約)`;
+      calStat.style.color = "#15803d";
+    }
+    checkStock(); renderGantt();
   } catch (e) {
-    sync.textContent = "● 離線模式";
-    sync.style.color = "#b45309";
+    if (typeof calStat !== "undefined") {
+      calStat.textContent = "● 離線模式";
+      calStat.style.color = "#b45309";
+    }
     renderGantt();
   }
 }
