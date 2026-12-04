@@ -33,7 +33,7 @@
     .ok { background: #dcfce7; border: 1px solid #86efac; color: #166534; padding: 10px 14px; border-radius: 8px; }
     .warn { display: block; background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-top: 10px; font-size: 0.9rem; }
     #warnBox { display: none; }
-    .gantt-controls { display: flex; gap: 6px; margin-left: auto; }
+    .gantt-controls { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
     .legend { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 0.85rem; color: #475569; margin-bottom: 10px; }
     .dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
     .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
@@ -107,29 +107,45 @@
   <div class="card">
     <div id="adminPanel">
       <div class="header-row">
-        <strong>🛠️ 價格與連假管理模式（可直接修改下方價格表數字與日期）</strong>
-        <div style="display:flex;gap:8px">
+        <strong>🛠️ 價格與連假管理模式（可直接修改下方價格表與行事曆）</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <select id="govYear" style="padding:5px 8px;border-radius:6px;border:1px solid #93c5fd;font-size:0.85rem">
+            <option value="2026">2026年</option>
+            <option value="2027" selected>2027年</option>
+            <option value="2028">2028年</option>
+          </select>
+          <button type="button" class="btn-sm" id="syncGovBtn" style="background:#dbeafe;color:#1e40af" onclick="importGovCal()">🔄 自動匯入政府行事曆 (T-1/T-2)</button>
           <button type="button" class="btn-save" id="saveAdminBtn" onclick="saveAdmin()">💾 儲存並發布更新</button>
           <button type="button" class="btn-sm" onclick="exitAdmin()">取消退出</button>
         </div>
       </div>
+
       <div class="admin-grid">
         <div>
-          <label style="font-size:0.85rem;font-weight:600">國定連假日期（YYYY-MM-DD，逗號分隔）</label>
+          <label style="font-size:0.85rem;font-weight:600">📅 國定連假日期（自動含前1天 T-1）</label>
           <textarea id="edHol" class="admin-area" rows="4"></textarea>
         </div>
         <div>
-          <label style="font-size:0.85rem;font-weight:600">春節期間日期（YYYY-MM-DD，逗號分隔）</label>
+          <label style="font-size:0.85rem;font-weight:600">🧧 春節期間日期（自動含除夕前2天 T-2）</label>
           <textarea id="edCny" class="admin-area" rows="4"></textarea>
         </div>
         <div>
-          <label style="font-size:0.85rem;font-weight:600">各車型車牌設定（每行一組：代號: 車牌1, 車牌2）</label>
+          <label style="font-size:0.85rem;font-weight:600">🚗 各車型車牌設定（代號: 車牌1, 車牌2）</label>
           <textarea id="edFleet" class="admin-area" rows="4"></textarea>
         </div>
         <div>
-          <label style="font-size:0.85rem;font-weight:600">春節早鳥折扣（格式：標籤|起日|迄日|天數:折數）</label>
+          <label style="font-size:0.85rem;font-weight:600">🕒 特殊營業時段（全天公休 & 提早打烊）</label>
+          <div style="font-size:0.8rem;color:#475569;margin-bottom:3px">全天公休日（逗號分隔）：</div>
+          <input type="text" id="edClosed" class="admin-area" style="padding:5px 8px;font-size:0.85rem;margin-bottom:5px" placeholder="2027-02-06" />
+          <div style="display:flex;gap:6px;align-items:center">
+            <input type="text" id="edEarlyDates" class="admin-area" style="padding:5px 8px;font-size:0.85rem" placeholder="提早打烊日: 2027-02-05, 2027-02-07" />
+            <input type="time" id="edEarlyTime" class="admin-area" style="width:110px;padding:4px 6px;font-size:0.85rem" value="17:00" />
+          </div>
+        </div>
+        <div>
+          <label style="font-size:0.85rem;font-weight:600">💰 春節早鳥折扣（標籤|起日|迄日|天數:折數）</label>
           <textarea id="edCnyRules" class="admin-area" rows="2"></textarea>
-          <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
+          <div style="display:flex;align-items:center;gap:6px;margin-top:5px">
             <label style="font-size:0.82rem;font-weight:600;white-space:nowrap">開放1~2日短租日：</label>
             <input type="date" id="edShortDate" class="admin-area" style="padding:4px 8px;font-size:0.85rem" />
           </div>
