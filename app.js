@@ -99,19 +99,20 @@ function clearMultiSel() {
 function updateMultiBar() {
   let bar = document.getElementById("multiQuoteBar");
   if (!bar) {
-    bar = document.createElement("div");
+    bar = document.createElement("span");
     bar.id = "multiQuoteBar";
-    bar.style.cssText = "margin-top:10px;display:none;align-items:center;gap:8px;flex-wrap:wrap;";
+    bar.style.cssText = "display:none;align-items:center;gap:6px;";
     copyBtn.parentNode.insertBefore(bar, copyBtn.nextSibling);
   }
   if (!multiSel.size) {
     bar.style.display = "none";
     return;
   }
-  bar.style.display = "flex";
+  let combined = new Set([Number(car.value), ...multiSel]);
+  bar.style.display = "inline-flex";
   bar.innerHTML = `
-    <button type="button" onclick="cpMulti()" style="background:#0f766e;color:#fff;border:none;padding:8px 14px;border-radius:6px;font-weight:600;cursor:pointer;">📋 複製勾選多車報價 (已選 ${multiSel.size} 台)</button>
-    <button type="button" onclick="clearMultiSel()" style="background:#e2e8f0;color:#334155;border:none;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:13px;">清除勾選</button>
+    <button type="button" onclick="cpMulti()" style="background:#0f766e;color:#fff;border:none;padding:9px 13px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">📋 多車報價 (${combined.size}台)</button>
+    <button type="button" onclick="clearMultiSel()" style="background:#e2e8f0;color:#334155;border:none;padding:9px 10px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;">清除</button>
   `;
 }
 
@@ -148,7 +149,7 @@ function cpMulti() {
   for (let i = 0; i < days; i++, cur.setDate(cur.getDate() + 1)) cnt[dayType(fmt(cur))]++;
   let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days);
 
-  let sortedIdx = [...multiSel].sort((a, b) => a - b);
+  let sortedIdx = [...new Set([Number(car.value), ...multiSel])].sort((a, b) => a - b);
   let hasLuxSel = sortedIdx.some(idx => D.cars[idx][0].startsWith("豪華"));
   let lines = sortedIdx.map(idx => {
     let c = D.cars[idx];
@@ -176,7 +177,7 @@ function cpMulti() {
     let btn = document.querySelector("#multiQuoteBar button");
     if (btn) {
       let o = btn.textContent;
-      btn.textContent = "✅ 已複製多車報價！";
+      btn.textContent = "✅ 已複製！";
       setTimeout(() => btn.textContent = o, 1400);
     }
   });
@@ -389,6 +390,7 @@ function calc() {
   if (isNaN(hrs) || hrs <= 0) {
     desc.textContent = "請確認取還時間（還車需晚於取車）"; det.textContent = ""; tot.textContent = "$0";
     cnyBanner.style.display = warnBox.style.display = copyBtn.style.display = "none"; stockMsg.innerHTML = "";
+    updateMultiBar();
     return renderGantt();
   }
 
@@ -457,6 +459,7 @@ function calc() {
     ...addons.map(x => `${x.name}：$${x.cost.toLocaleString()}`),
     inCny && r?.notice_text
   ].filter(Boolean).join("\n");
+  updateMultiBar();
   renderGantt();
 }
 
