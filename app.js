@@ -47,8 +47,8 @@ function chkHr(ds, ts, lbl) {
 }
 
 function initAddonBar() {
-  if (document.getElementById("addonBar")) return;
-  let grid = car.closest(".grid");
+  if (document.getElementById("addonBar") || typeof car === "undefined") return;
+  let grid = car.closest(".grid") || car.parentElement?.parentElement;
   if (!grid) return;
   let box = document.createElement("div");
   box.id = "addonBar";
@@ -90,8 +90,7 @@ function getSelectedAddons(days, isSingleLux) {
     if (!chk || chk.disabled || !chk.checked) return;
     if (a.noLux && isSingleLux) return;
     let billDays = Math.min(days, a.maxDays);
-    let cost = billDays * a.rate;
-    items.push({ name: a.name, cost, billDays, noLux: Boolean(a.noLux) });
+    items.push({ name: a.name, cost: billDays * a.rate, noLux: Boolean(a.noLux) });
   });
   return items;
 }
@@ -163,7 +162,6 @@ function cpMulti() {
   let normalCount = results.filter(r => !r.isLux).length;
   let luxCount = results.filter(r => r.isLux).length;
 
-  // 取得一般配件與「僅適用一般車系」的安心服務
   let baseAddons = getSelectedAddons(days, false);
   let addonLines = baseAddons.map(a => {
     if (a.noLux) {
