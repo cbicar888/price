@@ -39,6 +39,8 @@ function toggleAdmin() {
   edHol.value = (D.hol || []).join(", ");
   edCny.value = (D.cny || []).join(", ");
   edFleet.value = Object.entries(D.fleet || {}).map(([k, v]) => `${k}: ${v.join(", ")}`).join("\n");
+  edCnyRules.value = (D.cny_rules?.periods || []).map(p => `${p.label}|${p.start}|${p.end}|${p.tiers.map(t => `${t.min_days}:${t.rate}`).join(",")}`).join("\n");
+  edShortDate.value = D.cny_rules?.open_short_date || "2027-02-01";
   renderPriceTable();
   adminPanel.scrollIntoView({ behavior: "smooth" });
 }
@@ -64,6 +66,18 @@ async function saveAdmin() {
   });
   if (Object.keys(fl).length) next.fleet = fl;
 
+  if (!next.cny_rules) next.cny_rules = {};
+  next.cny_rules.open_short_date = edShortDate.value || "2027-02-01";
+  next.cny_rules.periods = edCnyRules.value.split("\n").map(line => {
+    let [label, start, end, tierStr] = line.split("|").map(s => (s || "").trim());
+    if (!label || !start || !end || !tierStr) return null;
+    let tiers = tierStr.split(/[,，]/).map(item => {
+      let [d, r] = item.split(/[:：]/);
+      return (Number(d) > 0 && Number(r) > 0) ? { min_days: Number(d), rate: Number(r) } : null;
+    }).filter(Boolean);
+    return tiers.length ? { label, start, end, tiers } : null;
+  }).filter(Boolean);
+
   saveAdminBtn.disabled = true;
   saveAdminBtn.textContent = "儲存中...";
   try {
@@ -76,7 +90,7 @@ async function saveAdmin() {
     priceVer.textContent = "● 雲端最新價格";
     exitAdmin();
     calc();
-    alert("✅ 價格與連假設定已成功發布！所有同事重新整理網頁即可看到最新報價。");
+    alert("✅ 價格、連假與春節折數設定已成功發布！所有同事重新整理網頁即可看到最新報價。");
   } catch {
     alert("❌ 連線失敗，請檢查網路或 GAS 部署狀態！");
   } finally {
