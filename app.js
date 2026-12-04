@@ -5,7 +5,7 @@ const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 const addDays = (ds, n) => { let d = new Date(ds + "T12:00:00"); d.setDate(d.getDate() + n); return fmt(d); };
 const fmtT = t => { let s = String(t || "0000").replace(":", "").padStart(4, "0"); return `${s.slice(0, 2)}:${s.slice(2, 4)}`; };
 const codeOf = c => c[2].split("/")[1] || c[2];
-const dayType = ds => D.cny.includes(ds) ? "cny" : D.hol.includes(ds) ? "hol" : [0, 5, 6].includes(new Date(ds + "T12:00:00").getDay()) ? "wknd" : "wkdy";
+const dayType = ds => D.cny.includes(ds) ? "cny" : D.hol.includes(ds) ? "hol" : ((D.wknd_hol || []).includes(ds) || [0, 5, 6].includes(new Date(ds + "T12:00:00").getDay())) ? "wknd" : "wkdy";
 const gasUrl = () => (D?.gas_url && D.gas_url.includes("/macros/")) ? D.gas_url : DEF_GAS;
 
 // 內建中華民國116年（2027年）行政院正式公布假日備援表
@@ -54,7 +54,11 @@ function toggleAdmin() {
   if (!adminPwd) return alert("請輸入密碼！");
   isAdmin = true;
   adminPanel.style.display = "block";
-  edHol.value = (D.hol || []).join(", ");
+  let holDisplay = [
+    ...(D.hol || []),
+    ...(D.wknd_hol || []).map(d => `${d}(假)`)
+  ].sort();
+  edHol.value = holDisplay.join(", ");
   edCny.value = (D.cny || []).join(", ");
   edFleet.value = Object.entries(D.fleet || {}).map(([k, v]) => `${k}: ${v.join(", ")}`).join("\n");
   edClosed.value = (D.cny_rules?.closed_dates || []).join(", ");
@@ -103,24 +107,36 @@ async function importGovCal() {
     });
     if (cur.length) blocks.push(cur);
 
-    let cnySet = new Set(), holSet = new Set();
+    let cnySet = new Set(), holSet = new Set(), wkndHolSet = new Set();
     blocks.forEach(b => {
       if (!b.some(x => x.desc && x.desc !== "周末")) return;
       if (b.some(x => /除夕|春節|初一|初二|初三/.test(x.desc))) {
         cnySet.add(addDays(b[0].ds, -2));
         cnySet.add(addDays(b[0].ds, -1));
         b.forEach(x => cnySet.add(x.ds));
+      } else if (b.length === 1) {
+        // 單日國定假日（如週三端午/中秋、週二教師節）：當日與前一天(T-1)皆歸類為一般假日
+        wkndHolSet.add(addDays(b[0].ds, -1));
+        wkndHolSet.add(b[0].ds);
       } else {
+        // 連續 2 天以上之國定連假：前一天(T-1)＋連假期間歸類為連假
         holSet.add(addDays(b[0].ds, -1));
         b.forEach(x => holSet.add(x.ds));
       }
     });
 
     let keepOld = arr => arr.filter(d => !d.startsWith(yr + "-"));
-    edHol.value = [...new Set([...keepOld(edHol.value.split(/[\s,，]+/).filter(Boolean)), ...holSet])].sort().join(", ");
+    let oldItems = keepOld(edHol.value.split(/[\s,，]+/).filter(Boolean));
+    let mergedHol = [
+      ...oldItems,
+      ...holSet,
+      ...[...wkndHolSet].map(d => `${d}(假)`)
+    ].sort();
+
+    edHol.value = [...new Set(mergedHol)].join(", ");
     edCny.value = [...new Set([...keepOld(edCny.value.split(/[\s,，]+/).filter(Boolean)), ...cnySet])].sort().join(", ");
 
-    alert(`✅ 已成功匯入 ${yr} 年（民國${yr - 1911}年）政府行事曆！\n• 國定連假已自動往前加 1 天 (T-1)\n• 春節期間已自動往前加 2 天 (T-2)\n\n請確認無誤後，按「💾 儲存並發布更新」即可生效！`);
+    alert(`✅ 已成功匯入 ${yr} 年（民國${yr - 1911}年）政府行事曆！\n• 國定連假已自動往前加 1 天 (T-1)\n• 單日國定假日及前 1 天已標註為 (假)，套用一般假日價與 20:00 營業\n• 春節期間已自動往前加 2 天 (T-2)\n\n請確認無誤後，按「💾 儲存並發布更新」即可生效！`);
   } catch {
     alert(`❌ 尚未取得 ${yr} 年（民國${yr - 1911}年）政府行事曆，請先手動輸入日期。`);
   } finally {
@@ -141,8 +157,17 @@ async function saveAdmin() {
     if (!isNaN(v) && v >= 0) next.cars[inp.dataset.r][inp.dataset.c] = v;
   });
   const parseDates = str => str.split(/[\s,，]+/).map(s => s.trim()).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s));
-  next.hol = parseDates(edHol.value);
+
+  let holList = [], wkndHolList = [];
+  edHol.value.split(/[\s,，]+/).map(s => s.trim()).filter(Boolean).forEach(s => {
+    let m = s.match(/^(\d{4}-\d{2}-\d{2})\(假\)$/);
+    if (m) wkndHolList.push(m[1]);
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) holList.push(s);
+  });
+  next.hol = holList;
+  next.wknd_hol = wkndHolList;
   next.cny = parseDates(edCny.value);
+
   let fl = {};
   edFleet.value.split("\n").forEach(line => {
     let [k, rest] = line.split(/[:：]/);
