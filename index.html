@@ -52,7 +52,7 @@
     .price-table tbody tr:hover { background: #f1f5f9; }
     .num-in { width: 72px; padding: 4px 6px; border: 1px solid #3b82f6; border-radius: 6px; text-align: right; font-size: 0.88rem; background: #eff6ff; }
     #adminPanel { display: none; background: #eff6ff; border: 2px solid #93c5fd; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
-    .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; }
+    .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 10px; }
     .notes { font-size: 0.88rem; color: #475569; margin-top: 14px; }
     .notes p { margin: 6px 0; }
   </style>
@@ -116,15 +116,23 @@
       <div class="admin-grid">
         <div>
           <label style="font-size:0.85rem;font-weight:600">國定連假日期（YYYY-MM-DD，逗號分隔）</label>
-          <textarea id="edHol" class="admin-area" rows="3"></textarea>
+          <textarea id="edHol" class="admin-area" rows="4"></textarea>
         </div>
         <div>
           <label style="font-size:0.85rem;font-weight:600">春節期間日期（YYYY-MM-DD，逗號分隔）</label>
-          <textarea id="edCny" class="admin-area" rows="3"></textarea>
+          <textarea id="edCny" class="admin-area" rows="4"></textarea>
         </div>
         <div>
           <label style="font-size:0.85rem;font-weight:600">各車型車牌設定（每行一組：代號: 車牌1, 車牌2）</label>
-          <textarea id="edFleet" class="admin-area" rows="3"></textarea>
+          <textarea id="edFleet" class="admin-area" rows="4"></textarea>
+        </div>
+        <div>
+          <label style="font-size:0.85rem;font-weight:600">春節早鳥折扣（格式：標籤|起日|迄日|天數:折數）</label>
+          <textarea id="edCnyRules" class="admin-area" rows="2"></textarea>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
+            <label style="font-size:0.82rem;font-weight:600;white-space:nowrap">開放1~2日短租日：</label>
+            <input type="date" id="edShortDate" class="admin-area" style="padding:4px 8px;font-size:0.85rem" />
+          </div>
         </div>
       </div>
     </div>
