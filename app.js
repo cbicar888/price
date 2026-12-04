@@ -70,7 +70,7 @@ function getSelectedAddons(days, isLux, forMulti = false) {
     if (!chk) return;
     if (a.noLux && isLux && !hasNormMulti) {
       chk.disabled = true;
-      if (lbl) { lbl.style.opacity = "0.45"; lbl.title = "豪華車系不附安心服務"; }
+      if (lbl) { lbl.style.opacity = "0.45"; lbl.title = "此車型不附安心服務"; }
       return;
     } else if (a.noLux) {
       chk.disabled = false;
@@ -152,8 +152,8 @@ function cpMulti() {
   let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days);
 
   let sortedIdx = [...new Set([Number(car.value), ...multiSel])].sort((a, b) => a - b);
-  let hasLuxSel = sortedIdx.some(idx => D.cars[idx][0].startsWith("豪華"));
-  let allLuxSel = sortedIdx.every(idx => D.cars[idx][0].startsWith("豪華"));
+  let luxNames = sortedIdx.filter(idx => D.cars[idx][0].startsWith("豪華")).map(idx => D.cars[idx][1]);
+  let allLuxSel = luxNames.length === sortedIdx.length;
   let lines = sortedIdx.map(idx => {
     let c = D.cars[idx];
     let sum = calcCarTotal(c, days, cnt, hasCny, disc);
@@ -162,7 +162,7 @@ function cpMulti() {
   });
 
   let addonLines = getSelectedAddons(days, allLuxSel, true).map(x =>
-    `${x.name}：$${x.cost.toLocaleString()}${x.noLux && hasLuxSel ? "（豪華車系不適用）" : ""}`
+    `${x.name}：$${x.cost.toLocaleString()}${x.noLux && luxNames.length ? `（${luxNames.join("、")} 不適用）` : ""}`
   );
 
   let multiQuote = [
@@ -480,7 +480,7 @@ function renderGantt() {
 
   let h = `<thead><tr><th class="sticky">車牌 / 車型</th>` + dates.map(d => `<th class="${sD.value && eD.value && fmt(d) >= sD.value && fmt(d) <= eD.value ? 'cell-sel' : ''}">${d.getMonth() + 1}/${d.getDate()}<br>(${wd[d.getDay()]})</th>`).join("") + `</tr></thead><tbody>`;
   D.cars.forEach(c => (D.fleet[codeOf(c)] || []).forEach(p => {
-    h += `<tr class="${selP.has(p) ? 'hl' : ''}"><td class="sticky">${p}<br><small style="font-weight:400;color:#64748b">${c[1].replace(/^(TOYOTA|LEXUS|Benz) /, "")}</small></td>`;
+    h += `<tr class="${selP.has(p) ? 'hl' : ''}"><td class="sticky">${p}<br><small style="font-weight:400;color:#64748b">${c[1].replace(/^(TOYOTA|LEXUS|BENZ) /i, "")}</small></td>`;
     dates.forEach(d => {
       let ds = fmt(d), dS = new Date(`${ds}T00:00:00`), dE = new Date(`${ds}T23:59:59`);
       let evs = EV.filter(v => v.plate === p && v.s <= dE && v.eb >= dS), inSel = hasR && ds >= sD.value && ds <= eD.value, selC = inSel ? "cell-sel" : "";
@@ -510,6 +510,7 @@ fetch("price.json?v=" + Date.now()).then(r => r.json()).then(async base => {
     }
   } catch {}
 
+  D.cars.forEach(c => { c[1] = c[1].replace(/\bBenz\b/gi, "BENZ"); });
   initAddonBar();
   D.cars.forEach((c, i) => car.add(new Option(c[1], i)));
   renderPriceTable();
