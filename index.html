@@ -10,6 +10,8 @@
   select,input{width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box;font-size:.92rem}
   .r{margin-top:12px;padding:12px;background:#eff6ff;border-radius:8px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
   .p{font-size:1.6rem;font-weight:800;color:#dc2626}button{background:#1e3a8a;color:#fff;border:0;padding:8px 14px;border-radius:6px;font-weight:600;cursor:pointer}
+  .warn{margin-top:8px;padding:8px 10px;background:#fef2f2;border-left:4px solid #dc2626;color:#991b1b;font-size:.83rem;border-radius:4px;line-height:1.45}
+  .cny-note{font-size:.82rem;color:#b91c1c;background:#fff1f2;padding:6px 10px;border-radius:6px;margin:0 0 12px;font-weight:600}
   table{width:100%;border-collapse:collapse;font-size:.86rem;min-width:700px}th,td{padding:8px 5px;text-align:center;border-bottom:1px solid #e2e8f0}
   th{background:#1e293b;color:#fff}td:nth-child(2){text-align:left;font-weight:700}tr:hover{background:#f8fafc;cursor:pointer}
 </style>
@@ -17,7 +19,8 @@
 <body><div class="w">
   <div class="b">
     <h1>🚗 門市優惠租車報價（至 2027/06/30 止）</h1>
-    <p style="font-size:.82rem;color:#b45309;margin:0 0 12px">平日：週一至四｜假日：週五至日｜連假：國定假日前1天＋連假｜春節：除夕前2天＋過年（滿24小時為1日，超時進位1日）</p>
+    <p style="font-size:.82rem;color:#b45309;margin:0 0 8px">平日：週一至四｜假日：週五至日｜連假：國定假日前1天＋連假｜春節：除夕前2天＋過年（滿24小時為1日，超時進位1日）</p>
+    <div id="cnyBanner" class="cny-note" style="display:none"></div>
     <div class="g">
       <div><small>車型</small><select id="car"></select></div>
       <div><small>取車日</small><input type="date" id="sD"></div>
@@ -26,6 +29,7 @@
       <div><small>還車時間</small><input type="time" id="eT" value="12:00"></div>
     </div>
     <div class="r"><div id="det" style="font-size:.88rem"></div><div><span class="p" id="tot">$0</span> <button onclick="cp()">複製報價</button></div></div>
+    <div id="warnBox" class="warn" style="display:none"></div>
   </div>
   <div class="b" style="overflow-x:auto"><table><thead><tr><th>級距</th><th>廠牌/車款</th><th>排氣/代號</th><th>平日</th><th>假日</th><th>連假</th><th>春節</th><th>3天起</th><th>7天起</th><th>月租</th></tr></thead><tbody id="tb"></tbody></table></div>
   <div class="b" style="font-size:.8rem;color:#475569"><b>注意事項：</b>每日限駛 400km（超額$5/km）：VS/YS/YC/BYC/ECC/ST5/ST7（附有自負額$3萬丙式車體險）｜限駛 300km（超額$10/km）：ES/CW/AF/VT（附有自負額$5萬丙式車體險）。全車系不附安心服務；台灣人吉時保、外國人加KLOOK保險；長天期優惠不適用連假與春節。</div>
@@ -33,26 +37,86 @@
 <script>
 let D, msg="", fmt=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 fetch("price.json?t="+Date.now()).then(r=>r.json()).then(d=>{
-  D=d; D.cars.forEach((c,i)=>{
+  D=d;
+  if(D.cny_rules && D.cny_rules.notice_text){
+    cnyBanner.textContent=D.cny_rules.notice_text;
+    cnyBanner.style.display="block";
+  }
+  D.cars.forEach((c,i)=>{
     car.innerHTML+=`<option value="${i}">${c[1]}</option>`;
     tb.innerHTML+=`<tr onclick="car.value=${i};calc()"><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td><td>$${c[3]}</td><td>$${c[4]}</td><td>$${c[5]}</td><td>$${c[6]}</td><td>$${c[7]}</td><td>$${c[8]}</td><td>$${c[9].toLocaleString()}</td></tr>`;
   });
   let t=new Date(); sD.value=fmt(t); t.setDate(t.getDate()+1); eD.value=fmt(t);
   [car,sD,sT,eD,eT].forEach(e=>e.onchange=calc); calc();
 });
+
+function getCnyRate(todayStr, totalDays){
+  let R=D.cny_rules;
+  if(!R) return {rate:1, tag:"原價", blocked:false};
+  let p=(R.periods||[]).find(x=>todayStr>=x.start && todayStr<=x.end);
+  if(p){
+    let tiers=[...p.tiers].sort((a,b)=>b.min_days-a.min_days);
+    let hit=tiers.find(t=>totalDays>=t.min_days);
+    if(hit){
+      let z=Math.round(hit.rate*100);
+      let zStr=(z%10===0)?`${z/10}折`:`${z}折`;
+      return {rate:hit.rate, tag:`${p.label} ${zStr}`, blocked:false};
+    }
+    return {rate:1, tag:"未滿3天(2/1起開放原價單租)", blocked:true};
+  }
+  if(R.open_short_date && todayStr<R.open_short_date && totalDays<3){
+    return {rate:1, tag:"未滿3天(2/1起開放原價單租)", blocked:true};
+  }
+  return {rate:1, tag:"春節原價", blocked:false};
+}
+
 function calc(){
   let c=D.cars[car.value], s=new Date(`${sD.value}T${sT.value||"00:00"}`), e=new Date(`${eD.value}T${eT.value||"00:00"}`);
   let diffMs=e-s, days=Math.ceil(diffMs/864e5);
+  warnBox.style.display="none"; warnBox.innerHTML="";
   if(isNaN(diffMs)||diffMs<=0){det.innerHTML="⚠️ 還車時間須晚於取車時間";tot.textContent="$0";msg="";return;}
   let hrs=Math.round(diffMs/36e5*10)/10, wd=0,we=0,ho=0,cn=0,CNY=new Set(D.cny),HOL=new Set(D.hol);
   for(let i=0;i<days;i++){let d=new Date(s);d.setDate(s.getDate()+i);let ds=fmt(d),w=d.getDay();CNY.has(ds)?cn++:HOL.has(ds)?ho++:(w==0||w>4)?we++:wd++;}
-  let sum=0,desc="",ded=c[0].startsWith("豪華")?"5萬":"3萬";
-  if(days>=7&&!ho&&!cn){sum=days*c[8];desc=`7天以上優惠：${days}天×$${c[8]}`;}
-  else if(days>=3&&!ho&&!cn){sum=days*c[7];desc=`3天以上優惠：${days}天×$${c[7]}`;}
-  else{sum=wd*c[3]+we*c[4]+ho*c[5]+cn*c[6];desc=[wd?`平日${wd}天($${c[3]})`:"",we?`假日${we}天($${c[4]})`:"",ho?`連假${ho}天($${c[5]})`:"",cn?`春節${cn}天($${c[6]})`:""].filter(Boolean).join(" + ");}
+  
+  let sum=0, desc="", ded=c[0].startsWith("豪華")?"5萬":"3萬", warns=[];
+  let todayStr=fmt(new Date());
+  let R=D.cny_rules||{};
+
+  if(cn>0){
+    let cnyInfo=getCnyRate(todayStr, days);
+    let cnyUnit=Math.round(c[6]*cnyInfo.rate);
+    sum=wd*c[3]+we*c[4]+ho*c[5]+cn*cnyUnit;
+    let cnyLabel=cnyInfo.rate<1?`春節${cn}天($${c[6]}×${Math.round(cnyInfo.rate*100)}%=$${cnyUnit})`:`春節${cn}天($${cnyUnit})`;
+    desc=[wd?`平日${wd}天($${c[3]})`:"",we?`假日${we}天($${c[4]})`:"",ho?`連假${ho}天($${c[5]})`:"",cnyLabel].filter(Boolean).join(" + ");
+    if(cnyInfo.blocked){
+      warns.push(`目前尚未開放春節 1～2 日單租（${R.open_short_date||"2/1"} 起開放原價起租），下方金額僅供原價參考。`);
+    }
+    if(R.notice_text) warns.push(R.notice_text);
+  }else if(days>=7&&!ho){
+    sum=days*c[8];desc=`7天以上優惠：${days}天×$${c[8]}`;
+  }else if(days>=3&&!ho){
+    sum=days*c[7];desc=`3天以上優惠：${days}天×$${c[7]}`;
+  }else{
+    sum=wd*c[3]+we*c[4]+ho*c[5];
+    desc=[wd?`平日${wd}天($${c[3]})`:"",we?`假日${we}天($${c[4]})`:"",ho?`連假${ho}天($${c[5]})`:""].filter(Boolean).join(" + ");
+  }
+
+  let closed=new Set(R.closed_dates||[]), early=new Set(R.early_close_dates||[]), limitT=R.early_close_time||"17:00";
+  if(closed.has(sD.value)) warns.push(`取車日（${sD.value}）為初一門市公休，無法辦理取車，請調整日期。`);
+  if(closed.has(eD.value)) warns.push(`還車日（${eD.value}）為初一門市公休，無法辦理還車，請調整日期。`);
+  if(early.has(sD.value) && sT.value>limitT) warns.push(`取車日（${sD.value}）最晚營業至 ${limitT}，請調整取車時間。`);
+  if(early.has(eD.value) && eT.value>limitT) warns.push(`還車日（${eD.value}）最晚營業至 ${limitT}，請調整還車時間。`);
+
+  if(warns.length){
+    let uniq=[...new Set(warns)];
+    warnBox.innerHTML=uniq.join("<br>");
+    warnBox.style.display="block";
+  }
+
   det.innerHTML=`<b>${c[1]}</b>｜共 ${days} 天 <small style="color:#64748b">(總計 ${hrs} 小時)</small><br>${desc}<br><small>限駛${c[10]}km/日(超額$${c[11]}/km)｜附自負額$${ded}丙式險</small>`;
   tot.textContent="$"+sum.toLocaleString();
-  msg=`【租車報價】${c[1]}\n取車：${sD.value} ${sT.value}\n還車：${eD.value} ${eT.value}\n租期：共 ${days} 天 (${hrs} 小時)\n明細：${desc}\n總金額：$${sum.toLocaleString()}\n※限駛${c[10]}km/日(超額$${c[11]}/km)，附自負額$${ded}丙式險(不附安心服務)`;
+  let copyNotice=(cn>0||warns.length)?`\n⚠️ 春節特別提醒：除夕(2/5)及初二(2/7)最晚取還車至 17:00，初一(2/6)全天公休。`:"";
+  msg=`【租車報價】${c[1]}\n取車：${sD.value} ${sT.value}\n還車：${eD.value} ${eT.value}\n租期：共 ${days} 天 (${hrs} 小時)\n明細：${desc}\n總金額：$${sum.toLocaleString()}\n※限駛${c[10]}km/日(超額$${c[11]}/km)，附自負額$${ded}丙式險(不附安心服務)${copyNotice}`;
 }
 function cp(){if(msg)navigator.clipboard.writeText(msg).then(()=>alert("已複製報價！"));}
 </script></body></html>
