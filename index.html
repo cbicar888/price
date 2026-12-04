@@ -5,152 +5,42 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>門市優惠租車報價</title>
   <style>
-    :root {
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --border: #e2e8f0;
-      --text: #1e293b;
-      --muted: #64748b;
-    }
+    :root { --primary: #2563eb; --primary-hover: #1d4ed8; --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #1e293b; --muted: #64748b; }
     * { box-sizing: border-box; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      margin: 0;
-      padding: 16px;
-      line-height: 1.5;
-    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 16px; line-height: 1.5; }
     .container { max-width: 1120px; margin: 0 auto; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-      margin-bottom: 18px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-    }
-    h1 { font-size: 1.45rem; margin: 0 0 8px 0; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+    .header-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
+    h1 { font-size: 1.45rem; margin: 0; }
     h2 { font-size: 1.15rem; margin: 0 0 12px 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
     .sub-info { font-size: 0.9rem; color: var(--muted); margin: 4px 0; }
-    #cnyBanner {
-      display: none;
-      background: #fef3c7;
-      border: 1px solid #f59e0b;
-      color: #92400e;
-      padding: 10px 14px;
-      border-radius: 8px;
-      font-weight: 600;
-      margin: 12px 0;
-      font-size: 0.92rem;
-    }
-    .form-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-      gap: 12px;
-      margin-top: 14px;
-    }
-    .field label {
-      display: block;
-      font-size: 0.85rem;
-      font-weight: 600;
-      margin-bottom: 4px;
-      color: #475569;
-    }
-    .field select, .field input {
-      width: 100%;
-      padding: 9px 10px;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      font-size: 0.95rem;
-      background: #fff;
-    }
-    .result-box {
-      margin-top: 16px;
-      padding: 16px;
-      background: #f1f5f9;
-      border-radius: 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
+    #cnyBanner { display: none; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 10px 14px; border-radius: 8px; font-weight: 600; margin: 12px 0; font-size: 0.92rem; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-top: 14px; }
+    .field label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; color: #475569; }
+    .field select, .field input, .admin-area { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; background: #fff; }
+    .result-box { margin-top: 16px; padding: 16px; background: #f1f5f9; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
     #desc { font-size: 1.1rem; font-weight: 700; }
     #det { font-size: 0.9rem; margin-top: 4px; }
     .price-area { text-align: right; display: flex; align-items: center; gap: 12px; }
     #tot { font-size: 1.65rem; font-weight: 800; color: var(--primary); }
-    button {
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      padding: 9px 16px;
-      border-radius: 8px;
-      font-size: 0.92rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
+    button { background: var(--primary); color: #fff; border: none; padding: 9px 16px; border-radius: 8px; font-size: 0.92rem; font-weight: 600; cursor: pointer; }
     button:hover { background: var(--primary-hover); }
-    button.btn-sm {
-      background: #e2e8f0;
-      color: #334155;
-      padding: 5px 10px;
-      font-size: 0.82rem;
-    }
+    button.btn-sm { background: #e2e8f0; color: #334155; padding: 6px 12px; font-size: 0.85rem; }
     button.btn-sm:hover { background: #cbd5e1; }
+    button.btn-save { background: #16a34a; }
+    button.btn-save:hover { background: #15803d; }
     #stockMsg { margin-top: 12px; font-size: 0.92rem; }
-    .ok {
-      background: #dcfce7;
-      border: 1px solid #86efac;
-      color: #166534;
-      padding: 10px 14px;
-      border-radius: 8px;
-    }
-    .warn {
-      display: block;
-      background: #fee2e2;
-      border: 1px solid #fca5a5;
-      color: #991b1b;
-      padding: 10px 14px;
-      border-radius: 8px;
-      margin-top: 10px;
-      font-size: 0.9rem;
-    }
+    .ok { background: #dcfce7; border: 1px solid #86efac; color: #166534; padding: 10px 14px; border-radius: 8px; }
+    .warn { display: block; background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-top: 10px; font-size: 0.9rem; }
     #warnBox { display: none; }
     .gantt-controls { display: flex; gap: 6px; margin-left: auto; }
-    .legend {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      font-size: 0.85rem;
-      color: #475569;
-      margin-bottom: 10px;
-    }
-    .dot {
-      display: inline-block;
-      width: 12px;
-      height: 12px;
-      border-radius: 3px;
-      vertical-align: middle;
-      margin-right: 4px;
-    }
+    .legend { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 0.85rem; color: #475569; margin-bottom: 10px; }
+    .dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
     .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.85rem; text-align: center; }
     th, td { border: 1px solid var(--border); padding: 7px 6px; white-space: nowrap; }
     th { background: #f1f5f9; font-weight: 600; }
-    th.sticky, td.sticky {
-      position: sticky;
-      left: 0;
-      background: #fff;
-      z-index: 2;
-      text-align: left;
-      padding-left: 10px;
-      min-width: 115px;
-      border-right: 2px solid #cbd5e1;
-    }
+    th.sticky, td.sticky { position: sticky; left: 0; background: #fff; z-index: 2; text-align: left; padding-left: 10px; min-width: 115px; border-right: 2px solid #cbd5e1; }
     th.sticky { background: #f1f5f9; z-index: 3; }
     tr.hl td.sticky { background: #fef9c3; }
     tr.hl td { background-color: #fefce8; }
@@ -160,6 +50,9 @@
     td.cell-sel { outline: 2px solid #3b82f6; outline-offset: -2px; }
     .price-table tbody tr { cursor: pointer; }
     .price-table tbody tr:hover { background: #f1f5f9; }
+    .num-in { width: 72px; padding: 4px 6px; border: 1px solid #3b82f6; border-radius: 6px; text-align: right; font-size: 0.88rem; background: #eff6ff; }
+    #adminPanel { display: none; background: #eff6ff; border: 2px solid #93c5fd; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; }
     .notes { font-size: 0.88rem; color: #475569; margin-top: 14px; }
     .notes p { margin: 6px 0; }
   </style>
@@ -167,45 +60,29 @@
 <body>
 <div class="container">
   <div class="card">
-    <h1>🚗 門市優惠租車報價（至 2027/06/30 止）</h1>
+    <div class="header-row">
+      <h1>🚗 門市優惠租車報價（至 2027/06/30 止）</h1>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span id="priceVer" style="font-size:0.8rem;color:#64748b"></span>
+        <button type="button" class="btn-sm" id="adminToggleBtn" onclick="toggleAdmin()">⚙️ 管理價格 / 連假</button>
+      </div>
+    </div>
     <div class="sub-info">平日：週一至四｜假日：週五至日｜連假：國定假日前1天＋連假｜春節：除夕前2天＋過年（滿24小時為1日，超時進位1日）</div>
     <div class="sub-info">🕒 門市取還車時間：平日 09:00–17:00｜假日、連假、春節 09:00–20:00</div>
     <div id="cnyBanner"></div>
 
     <div class="form-grid">
-      <div class="field">
-        <label for="car">車型</label>
-        <select id="car" onchange="calc()"></select>
-      </div>
-      <div class="field">
-        <label for="sD">取車日</label>
-        <input type="date" id="sD" onchange="calc()" />
-      </div>
-      <div class="field">
-        <label for="sT">取車時間</label>
-        <input type="time" id="sT" value="12:00" step="1800" onchange="calc()" />
-      </div>
-      <div class="field">
-        <label for="eD">還車日</label>
-        <input type="date" id="eD" onchange="calc()" />
-      </div>
-      <div class="field">
-        <label for="eT">還車時間</label>
-        <input type="time" id="eT" value="12:00" step="1800" onchange="calc()" />
-      </div>
+      <div class="field"><label for="car">車型</label><select id="car" onchange="calc()"></select></div>
+      <div class="field"><label for="sD">取車日</label><input type="date" id="sD" onchange="calc()" /></div>
+      <div class="field"><label for="sT">取車時間</label><input type="time" id="sT" value="12:00" step="1800" onchange="calc()" /></div>
+      <div class="field"><label for="eD">還車日</label><input type="date" id="eD" onchange="calc()" /></div>
+      <div class="field"><label for="eT">還車時間</label><input type="time" id="eT" value="12:00" step="1800" onchange="calc()" /></div>
     </div>
 
     <div class="result-box">
-      <div>
-        <div id="desc">載入中...</div>
-        <div id="det"></div>
-      </div>
-      <div class="price-area">
-        <div id="tot">$0</div>
-        <button id="copyBtn" onclick="cp()">複製報價</button>
-      </div>
+      <div><div id="desc">載入中...</div><div id="det"></div></div>
+      <div class="price-area"><div id="tot">$0</div><button id="copyBtn" onclick="cp()">複製報價</button></div>
     </div>
-
     <div id="stockMsg"></div>
     <div id="warnBox" class="warn"></div>
   </div>
@@ -224,28 +101,39 @@
       <span><i class="dot" style="background:#fee2e2;border:1px solid #fca5a5"></i>時段衝突 / 整備中</span>
       <span>※ 已自動計算還車後 <strong>2 小時</strong> 清潔緩衝；黃底列為目前選擇的車型</span>
     </div>
-    <div class="table-wrap">
-      <table id="ganttTbl"></table>
-    </div>
+    <div class="table-wrap"><table id="ganttTbl"></table></div>
   </div>
 
   <div class="card">
+    <div id="adminPanel">
+      <div class="header-row">
+        <strong>🛠️ 價格與連假管理模式（可直接修改下方價格表數字與日期）</strong>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn-save" id="saveAdminBtn" onclick="saveAdmin()">💾 儲存並發布更新</button>
+          <button type="button" class="btn-sm" onclick="exitAdmin()">取消退出</button>
+        </div>
+      </div>
+      <div class="admin-grid">
+        <div>
+          <label style="font-size:0.85rem;font-weight:600">國定連假日期（YYYY-MM-DD，逗號分隔）</label>
+          <textarea id="edHol" class="admin-area" rows="3"></textarea>
+        </div>
+        <div>
+          <label style="font-size:0.85rem;font-weight:600">春節期間日期（YYYY-MM-DD，逗號分隔）</label>
+          <textarea id="edCny" class="admin-area" rows="3"></textarea>
+        </div>
+        <div>
+          <label style="font-size:0.85rem;font-weight:600">各車型車牌設定（每行一組：代號: 車牌1, 車牌2）</label>
+          <textarea id="edFleet" class="admin-area" rows="3"></textarea>
+        </div>
+      </div>
+    </div>
+
     <h2>📋 門市專案價格表（點擊車型可帶入上方試算）</h2>
     <div class="table-wrap">
       <table class="price-table">
         <thead>
-          <tr>
-            <th>級距</th>
-            <th>廠牌/車款</th>
-            <th>排氣/代號</th>
-            <th>原價</th>
-            <th>平日</th>
-            <th>假日</th>
-            <th>連假</th>
-            <th>3天起</th>
-            <th>7天起</th>
-            <th>月租</th>
-          </tr>
+          <tr><th>級距</th><th>廠牌/車款</th><th>排氣/代號</th><th>原價</th><th>平日</th><th>假日</th><th>連假</th><th>3天起</th><th>7天起</th><th>月租</th></tr>
         </thead>
         <tbody id="tb"></tbody>
       </table>
@@ -253,7 +141,7 @@
 
     <div class="notes">
       <p><strong>【計費說明】</strong></p>
-      <p>1. 連續承租 3 天(含)起 / 7 天(含)起優惠價，若租期包含連假或春節則改以每日實際費率加總計算。</p>
+      <p>1. 連續承租 3 天(含)起 / 7 天(含)起優惠價：若租期含一般連假，夾帶之平假日仍享長天期優惠價；若租期含春節，整段平假日則改以原平假日費率計算。</p>
       <p>2. 春節期間（2027/02/03～02/10）依訂車日享早鳥折扣（12/1～1/10 滿3天8折、5天7折、7天6折；1/11～1/31 滿3天95折），2027/02/01 起全面開放 1～2 日起租並以原價計算。</p>
       <p><strong>【保險與里程規範】</strong></p>
       <p>1. 一般車系（普通小車 / 一般7人座）：每日限駛 400 km（超額 $5/km）、附自負額 $3萬 丙式車體險。</p>
@@ -261,9 +149,6 @@
     </div>
   </div>
 </div>
-
-<script>
-  document.write('<script src="app.js?v=' + Date.now() + '"><\/script>');
-</script>
+<script>document.write('<script src="app.js?v=' + Date.now() + '"><\/script>');</script>
 </body>
 </html>
