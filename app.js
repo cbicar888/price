@@ -1,4 +1,5 @@
 let D=null, EV=[], gStart=null, quote="", hasWarn=false, soldOut=false;
+const BUF_MS=2*36e5; // 還車後 2 小時清潔整備緩衝
 const fmt=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const codeOf=c=>c[2].split("/")[1]||c[2];
 const dayType=ds=>D.cny.includes(ds)?"cny":D.hol.includes(ds)?"hol":[0,5,6].includes(new Date(ds+"T12:00:00").getDay())?"wknd":"wkdy";
@@ -36,9 +37,9 @@ function calc(){
   if(inCny&&days<3&&fmt(new Date())<(D.cny_rules?.open_short_date||"2027-02-01"))
     warns.push("春節期間（2027/02/03～02/10）目前僅開放 3 天(含)以上預訂，2027/02/01 起才開放 1～2 日單租");
 
-  let plates=D.fleet?.[codeOf(c)]||[], free=plates.filter(p=>!EV.some(v=>v.plate===p&&v.s<e&&v.e>s));
+  let plates=D.fleet?.[codeOf(c)]||[], free=plates.filter(p=>!EV.some(v=>v.plate===p&&v.s<new Date(+e+BUF_MS)&&v.eb>s));
   soldOut=plates.length>0&&!free.length;
-  stockMsg.innerHTML=plates.length?(soldOut?`<div class="warn">🚫 <strong>庫存已滿</strong>：${c[1]} 共 ${plates.length} 台於此時段皆已出租，請更換車型或調整日期！</div>`:`<div class="ok">✅ <strong>尚有空車（剩 ${free.length}/${plates.length} 台）</strong>：可排車牌 ${free.join("、")}</div>`):"";
+  stockMsg.innerHTML=plates.length?(soldOut?`<div class="warn">🚫 <strong>庫存已滿</strong>：${c[1]} 共 ${plates.length} 台於此時段皆已出租（含2小時整備緩衝），請更換車型或調整日期！</div>`:`<div class="ok">✅ <strong>尚有空車（剩 ${free.length}/${plates.length} 台）</strong>：可排車牌 ${free.join("、")}</div>`):"";
 
   hasWarn=warns.length>0;
   warnBox.innerHTML=hasWarn?"⚠️ <strong>提醒事項：</strong><br>• "+warns.join("<br>• "):"";
@@ -72,7 +73,7 @@ function renderGantt(){
 
   let h=`<thead><tr><th class="sticky">車牌 / 車型</th>`+dates.map(d=>{
     let ds=fmt(d), sel=sD.value&&eD.value&&ds>=sD.value&&ds<=eD.value;
-    return `<th colspan="2" class="${sel?'sel-t':''}">${d.getMonth()+1}/${d.getDate()} (${wd[d.getDay()]})<br><small style="font-weight:400;color:#cbd5e1">上 ｜ 下</small></th>`;
+    return `<th class="${sel?'cell-sel':''}">${d.getMonth()+1}/${d.getDate()}<br>(${wd[d.getDay()]})</th>`;
   }).join("")+`</tr></thead><tbody>`;
 
   D.cars.forEach(c=>{
@@ -80,18 +81,17 @@ function renderGantt(){
     (D.fleet[codeOf(c)]||[]).forEach(p=>{
       h+=`<tr class="${selP.has(p)?'hl':''}"><td class="sticky">${p}<br><small style="font-weight:400;color:#64748b">${name}</small></td>`;
       dates.forEach(d=>{
-        let ds=fmt(d);
-        [["am","00:00:00","12:00:00"],["pm","12:00:00","23:59:59"]].forEach(([cls,t1,t2])=>{
-          let slS=new Date(`${ds}T${t1}`), slE=new Date(`${ds}T${t2}`), evs=EV.filter(v=>v.plate===p&&v.s<slE&&v.e>slS);
-          let sc=(rS&&rE&&rS<slE&&rE>slS)?"sel-t sel-b":"";
-          if(!evs.length) return h+=`<td class="${cls} cell-free ${sc}">空</td>`;
-          let tip=evs.map(x=>`${x.c} (${x.sD} ${x.sT} ~ ${x.eD} ${x.eT})`).join(" / ");
-          let lbl=evs.map(x=>{
-            let st=x.sD===ds&&x.s>=slS&&x.s<slE, ed=x.eD===ds&&x.e>slS&&x.e<=slE;
-            return st&&ed?`${x.sT}~${x.eT}`:ed?`${x.eT}<br>還`:st?`${x.sT}<br>取`:"已租";
-          }).join("<br>");
-          h+=`<td class="${cls} cell-busy ${sc}" title="${tip}">${lbl}</td>`;
-        });
+        let ds=fmt(d), dS=new Date(`${ds}T00:00:00`), dE=new Date(`${ds}T23:59:59`);
+        let evs=EV.filter(v=>v.plate===p&&v.s<=dE&&v.eb>=dS);
+        let sel=(sD.value&&eD.value&&ds>=sD.value&&ds<=eD.value)?"cell-sel":"";
+        if(!evs.length) return h+=`<td class="cell-free ${sel}">空</td>`;
+
+        let tip=evs.map(x=>`${x.c} (${x.sD} ${x.sT} ~ ${x.eD} ${x.eT}，含緩衝至 ${x.ebT})`).join(" / ");
+        let wS=(rS&&rE&&ds>=sD.value&&ds<=eD.value)?(rS>dS?rS:dS):dS;
+        let wE=(rS&&rE&&ds>=sD.value&&ds<=eD.value)?(new Date(+rE+BUF_MS)<dE?new Date(+rE+BUF_MS):dE):dE;
+        let conflict=evs.some(v=>v.s<wE&&v.eb>wS);
+        let lbl=evs.map(x=>x.eD===ds?`${x.eT}還<br><small>(${x.ebT}可)</small>`:x.sD===ds?`${x.sT}取`:"已租").join("<br>");
+        h+=`<td class="${conflict?'cell-busy':'cell-free'} ${sel}" title="${tip}">${conflict?lbl:`空<br><small>${lbl}</small>`}</td>`;
       });
       h+=`</tr>`;
     });
@@ -117,7 +117,7 @@ fetch("price.json?v="+Date.now()).then(r=>r.json()).then(async data=>{
   let t=new Date(), n=new Date(t); n.setDate(t.getDate()+1);
   sD.value=fmt(t); eD.value=fmt(n); gStart=new Date(t.getFullYear(),t.getMonth(),t.getDate());
   calc();
-  if(!D.gas_url||D.gas_url.includes("google.com")) return syncStat.textContent="(尚未設定 GAS 網址，僅顯示靜態報價)";
+  if(!D.gas_url||D.gas_url==="https://google.com") return syncStat.textContent="(尚未設定 GAS 網址，僅顯示靜態報價)";
   try{
     let raw=await (await fetch(D.gas_url)).json(), list=Array.isArray(raw)?raw:(raw.events||raw.data||[]);
     EV=list.map(v=>{
@@ -126,7 +126,9 @@ fetch("price.json?v="+Date.now()).then(r=>r.json()).then(async data=>{
       let m=(v.plate||t).toUpperCase().match(/[A-Z]{2,3}-?\d{4}/);
       if(!m) return null;
       let plate=D.plate_alias?.[m[0].replace("-","")]||m[0].replace("-",""), s=new Date(v.start), e=new Date(v.end);
-      return isNaN(s)||isNaN(e)?null:{plate,c,s,e,sD:fmt(s),sT:s.toTimeString().slice(0,5),eD:fmt(e),eT:e.toTimeString().slice(0,5)};
+      if(isNaN(s)||isNaN(e)) return null;
+      let eb=new Date(+e+BUF_MS);
+      return {plate,c,s,e,eb,sD:fmt(s),sT:s.toTimeString().slice(0,5),eD:fmt(e),eT:e.toTimeString().slice(0,5),ebT:eb.toTimeString().slice(0,5)};
     }).filter(Boolean);
     syncStat.textContent=`(已同步 ${EV.length} 筆有效排程)`;
     calc();
