@@ -1,4 +1,4 @@
-let D = null, EV = [], gStart = null, quote = "", hasWarn = false, soldOut = false;
+let D = null, EV = [], gStart = null, lastSD = "", quote = "", hasWarn = false, soldOut = false;
 const BUF = 2 * 36e5, DEF_GAS = "https://google.com";
 const pad = n => String(n).padStart(2, "0");
 const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -22,6 +22,10 @@ function chkHr(ds, ts, lbl) {
 
 function calc() {
   if (!D) return;
+  if (sD.value && sD.value !== lastSD) {
+    lastSD = sD.value;
+    gStart = new Date(sD.value + "T00:00:00");
+  }
   let c = D.cars[car.value], isLux = c[0].startsWith("豪華");
   let s = new Date(`${sD.value}T${sT.value}`), e = new Date(`${eD.value}T${eT.value}`), hrs = Math.ceil((e - s) / 36e5);
 
@@ -41,8 +45,6 @@ function calc() {
     cnyBanner.style.display = "block";
   } else cnyBanner.style.display = "none";
 
-  // 1. 含春節：平假日退回原平假日價，不適用長天期優惠
-  // 2. 不含春節（一般連假或平假日）：滿3/7天時，夾帶之平假日套用3/7天起優惠價，連假照算
   let normDays = cnt.wkdy + cnt.wknd;
   let longU = !hasCny ? (days >= 7 ? c[8] : days >= 3 ? c[7] : 0) : 0;
   let cnyU = Math.round(c[6] * disc.rate);
@@ -125,7 +127,7 @@ fetch("price.json?v=" + Date.now()).then(r => r.json()).then(async data => {
   });
 
   let t = new Date(), n = new Date(t); n.setDate(t.getDate() + 1);
-  sD.value = fmt(t); eD.value = fmt(n); gStart = new Date(t.getFullYear(), t.getMonth(), t.getDate()); calc();
+  sD.value = fmt(t); eD.value = fmt(n); calc();
 
   let aliases = { YS5632: "YC5632", ...(D.plate_alias || {}) };
   try {
