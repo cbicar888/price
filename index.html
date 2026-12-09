@@ -2,7 +2,9 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>CBICAR 門市優惠租車報價與即時調度看板</title>
 <style>
   *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -84,9 +86,26 @@
     .grid>div:first-child{grid-column:1/-1}
     select,input,textarea{font-size:16px}
   }
+  /* 與調度看板共用的分頁列：手機在底部，電腦在上方 */
+  .appnav{max-width:1180px;margin:0 auto 12px;display:flex;justify-content:flex-end;gap:8px}
+  .appnav a{display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:#e2e8f0;color:#334155;text-decoration:none;font-size:14px;font-weight:700}
+  .appnav a[aria-current]{background:#2563eb;color:#fff}
+  @media (max-width:1023px){
+    body{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+    .appnav{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;gap:0;background:rgba(255,255,255,.94);border-top:1px solid #e2e8f0;padding-bottom:env(safe-area-inset-bottom)}
+    .appnav a{flex:1;flex-direction:column;gap:2px;padding:8px 0 7px;border-radius:0;background:none;color:#94a3b8;font-size:11px}
+    .appnav a span{font-size:22px;line-height:1.1}
+    .appnav a[aria-current]{background:none;color:#2563eb}
+    .ad-foot{bottom:calc(58px + env(safe-area-inset-bottom))}
+  }
 </style>
 </head>
 <body>
+<nav class="appnav" aria-label="主要分頁">
+  <a href="../car-schedula/" onclick="event.preventDefault(); location.href = this.href"><span>📋</span>每日調度</a>
+  <a href="../car-schedula/?tab=cal" onclick="event.preventDefault(); location.href = this.href"><span>📅</span>月曆總覽</a>
+  <a href="./" aria-current="page"><span>💲</span>租車報價</a>
+</nav>
 <div class="wrap">
   <!-- 1. 門市優惠租車報價（上方試算區） -->
   <div class="card">
