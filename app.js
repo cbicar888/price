@@ -145,6 +145,7 @@ function calcCarTotal(c, days, cnt, hasCny, disc) {
 
 const freePlates = (c, s, e) => (D.fleet?.[codeOf(c)] || []).filter(p => !EV.some(v => v.plate === p && v.s < new Date(+e + BUF) && v.eb > s));
 const isSoldOut = (c, s, e) => (D.fleet?.[codeOf(c)] || []).length > 0 && !freePlates(c, s, e).length;
+const FULL_NOTE = "（此時段已租滿，價格僅供參考）";
 const calUnsure = () => calStat !== "ok" && !confirm("⚠️ 日曆尚未同步成功，無法確認是否有空車。仍要複製報價嗎？");
 const esc = v => String(v ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 
@@ -160,20 +161,14 @@ function cpMulti() {
   let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days);
 
   let sortedIdx = [...new Set([Number(car.value), ...multiSel])].sort((a, b) => a - b);
-  let full = sortedIdx.filter(idx => isSoldOut(D.cars[idx], s, e));
-  if (full.length) {
-    sortedIdx = sortedIdx.filter(idx => !full.includes(idx));
-    let names = full.map(idx => D.cars[idx][1]).join("、");
-    if (!sortedIdx.length) return alert(`所選車型此時段皆已無空車：${names}`);
-    if (!confirm(`以下車型此時段已無空車，將不列入報價：\n${names}\n\n要繼續複製其餘車型嗎？`)) return;
-  }
   let luxNames = sortedIdx.filter(idx => D.cars[idx][0].startsWith("豪華")).map(idx => D.cars[idx][1]);
   let allLuxSel = luxNames.length === sortedIdx.length;
   let lines = sortedIdx.map(idx => {
     let c = D.cars[idx];
     let sum = calcCarTotal(c, days, cnt, hasCny, disc);
     let dep = getDepositInfo(c, days);
-    return `• ${c[1]}：$${sum.toLocaleString()}${dep.amount > 0 ? `（押金：$${dep.amount.toLocaleString()}）` : ""}`;
+    let full = calStat === "ok" && isSoldOut(c, s, e) ? FULL_NOTE : "";
+    return `• ${c[1]}：$${sum.toLocaleString()}${dep.amount > 0 ? `（押金：$${dep.amount.toLocaleString()}）` : ""}${full}`;
   });
 
   let addonLines = getSelectedAddons(days, allLuxSel, true).map(x =>
@@ -575,7 +570,7 @@ function calc() {
   hasWarn = warns.length > 0;
   warnBox.innerHTML = hasWarn ? "⚠️ <strong>提醒事項：</strong><br>• " + warns.join("<br>• ") : "";
   warnBox.style.display = hasWarn ? "block" : "none";
-  copyBtn.style.display = soldOut ? "none" : "inline-block";
+  copyBtn.style.display = "inline-block";
 
   let parts = isMonthly
     ? [`月租優惠方案 30 天($${c[9].toLocaleString()})`]
@@ -600,7 +595,7 @@ function calc() {
   tot.textContent = `$${grand.toLocaleString()}`;
   quote = [
     "【租車報價單】",
-    `車型：${c[1]}`,
+    `車型：${c[1]}${soldOut ? FULL_NOTE : ""}`,
     `取車：${sD.value} ${sT.value}`,
     `還車：${eD.value} ${eT.value}`,
     `天數：共 ${days} 天`,
@@ -615,7 +610,6 @@ function calc() {
 }
 
 function cp() {
-  if (soldOut) return alert("該車型此時段已無空車，無法複製報價！");
   if (hasWarn && !confirm("目前試算時間或天數有違反門市規則的警告，確定仍要複製報價嗎？")) return;
   if (calUnsure()) return;
   navigator.clipboard.writeText(quote).then(() => { let o = copyBtn.textContent; copyBtn.textContent = "已複製！"; setTimeout(() => copyBtn.textContent = o, 1200); });
