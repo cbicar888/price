@@ -32,7 +32,7 @@
   tbody tr:hover{background:#f1f5f9;cursor:pointer}
   .sticky{position:sticky;left:0;background:#fff;z-index:2;border-right:2px solid #cbd5e1;font-weight:700;text-align:left}
   th.sticky{background:#f8fafc;z-index:3}
-  .hl td{background:#eff6ff}.hl .sticky{background:#dbeafe}
+  .hl td{background:#fef9c3}.hl .sticky{background:#fde047}.hl td.cell-busy{background:#fecaca}
   .cell-free{background:#dcfce7;color:#166534;font-weight:700}
   .cell-busy{background:#fee2e2;color:#991b1b;font-size:11px;line-height:1.25}
   .cell-sel{box-shadow:inset 0 0 0 2px #2563eb}
@@ -165,7 +165,7 @@
       </div>
     </h2>
     <div class="scroll"><table id="ganttTbl"></table></div>
-    <div class="note">💡 <strong>調度規則</strong>：所有訂單還車後皆自動保留 <strong>2 小時清潔整備緩衝</strong>。綠底「空」代表可接單；紅底代表該時段已出租或整備中（括號內為整備完成可接單時間）。變更上方「取車日期」時看板會自動捲動對齊。</div>
+    <div class="note">💡 <strong>調度規則</strong>：所有訂單還車後皆自動保留 <strong>2 小時清潔整備緩衝</strong>。<strong>黃底列</strong>為目前所選車款；綠底或黃底「空」代表可接單；紅底代表該時段已出租或整備中（括號內為整備完成可接單時間）。變更上方「取車日期」時看板會自動捲動對齊。</div>
   </div>
 </div>
 <script>document.write('<script src="app.js?v=' + Date.now() + '"><\/script>');</script>
