@@ -2,9 +2,9 @@ let D = null, EV = [], gStart = null, lastSD = "", quote = "", hasWarn = false, 
 const BUF = 2 * 36e5, DEF_GAS = "https://script.google.com/macros/s/AKfycbwNxd1BkqOeH5FQOqA3biPO-Dg7O51-Df9LrjE5Xj4eHd9ZUf8hn2x1srfDAPEaw5xvAg/exec";
 let calStat = "loading", lastSync = 0;   // 日曆同步狀態：loading / ok / fail
 const ADDONS = [
-  { id: "seat", name: "安全座椅", rate: 150, maxDays: 999 },
-  { id: "booster", name: "增高座椅", rate: 100, maxDays: 999 },
-  { id: "pet", name: "寵物保潔墊", rate: 100, maxDays: 999 },
+  { id: "seat", stock: true, name: "安全座椅", rate: 150, maxDays: 999 },
+  { id: "booster", stock: true, name: "增高座椅", rate: 100, maxDays: 999 },
+  { id: "pet", stock: true, name: "寵物保潔墊", rate: 100, maxDays: 999 },
   { id: "dashcam", name: "行車紀錄器", rate: 100, maxDays: 999 },
   { id: "safe", name: "安心服務", rate: 500, maxDays: 10, noLux: true }
 ];
@@ -58,6 +58,7 @@ function initAddonBar() {
     `<label id="lbl_addon_${a.id}" style="display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer;font-weight:500;color:#1e293b;">
       <input type="checkbox" id="addon_${a.id}" onchange="calc()" style="width:15px;height:15px;cursor:pointer;">
       <span>${a.name} ($${a.rate}/天${a.maxDays < 999 ? `，上限${a.maxDays}天` : ""})</span>
+      ${a.stock ? `<input type="number" id="qty_${a.id}" min="1" max="20" value="1" oninput="calc()" style="width:52px;padding:3px 4px;font-size:13px;text-align:center" title="數量">個 <b id="stk_${a.id}" style="font-size:12px"></b>` : ""}
     </label>`
   ).join("");
   grid.parentNode.insertBefore(box, grid.nextSibling);
@@ -81,8 +82,9 @@ function getSelectedAddons(days, isLux, forMulti = false) {
     if (chk.checked) {
       if (a.noLux && isLux && !forMulti) return;
       let billDays = Math.min(days, a.maxDays);
-      let cost = billDays * a.rate;
-      items.push({ name: a.name, cost, billDays, noLux: Boolean(a.noLux) });
+      let qty = a.stock ? Math.max(1, Math.floor(Number(document.getElementById(`qty_${a.id}`)?.value) || 1)) : 1;
+      let cost = billDays * a.rate * qty;
+      items.push({ name: qty > 1 ? `${a.name}×${qty}` : a.name, cost, billDays, noLux: Boolean(a.noLux) });
     }
   });
   return items;
@@ -145,6 +147,25 @@ function calcCarTotal(c, days, cnt, hasCny, disc) {
 
 const freePlates = (c, s, e) => (D.fleet?.[codeOf(c)] || []).filter(p => !EV.some(v => v.plate === p && v.s < new Date(+e + BUF) && v.eb > s));
 const isSoldOut = (c, s, e) => (D.fleet?.[codeOf(c)] || []).length > 0 && !freePlates(c, s, e).length;
+// 加購品庫存（可在管理模式「車牌」分頁修改）：剩餘 = 庫存 − 同時段已租出（含 2 小時整備）
+const addonStock = id => (D.addon_stock || { seat: 6, booster: 4, pet: 1 })[id];
+const addonLeft = (id, s, e) => {
+  let end = new Date(+e + BUF);
+  return addonStock(id) - EV.filter(v => v.s < end && v.eb > s).reduce((n, v) => n + ((v.addons || {})[id] || 0), 0);
+};
+function updateAddonStock(s, e) {
+  let warns = [];
+  ADDONS.filter(a => a.stock).forEach(a => {
+    let el = document.getElementById(`stk_${a.id}`), q = Number(document.getElementById(`qty_${a.id}`)?.value) || 1, chk = document.getElementById(`addon_${a.id}`);
+    if (!el) return;
+    if (calStat !== "ok") { el.textContent = "(?)"; return; }
+    let left = addonLeft(a.id, s, e), low = left < q;
+    el.textContent = `(剩 ${left}/${addonStock(a.id)})`;
+    el.style.color = low ? "#b91c1c" : "#15803d";
+    if (chk?.checked && low) warns.push(`${a.name}此時段僅剩 ${Math.max(left, 0)} 個，不足 ${q} 個`);
+  });
+  return warns;
+}
 const FULL_NOTE = "（此時段已租滿，價格僅供參考）";
 const calUnsure = () => calStat !== "ok" && !confirm("⚠️ 日曆尚未同步成功，無法確認是否有空車。仍要複製報價嗎？");
 const esc = v => String(v ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
@@ -257,6 +278,7 @@ function openAdmin() {
   ["hol", "wknd_hol", "cny"].forEach(k => draft[k] = draft[k] || []);
   ["closed_dates", "early_close_dates", "periods"].forEach(k => draft.cny_rules[k] = draft.cny_rules[k] || []);
   draft.fleet = draft.fleet || {};
+  draft.addon_stock = Object.assign({ seat: 6, booster: 4, pet: 1 }, draft.addon_stock);
   savedSnap = JSON.stringify(draft);
   isAdmin = true; adTab = "date";
   let t = new Date(sD.value ? sD.value + "T12:00:00" : Date.now()); calY = t.getFullYear(); calM = t.getMonth();
@@ -439,7 +461,9 @@ function priceTab() {
 
 /* ---- 車牌 ---- */
 function fleetTab() {
-  return `<p class="ad-step">車牌要和 Google 日曆標題裡寫的一致，空車才算得準</p><div class="sub-grid">${draft.cars.map(c => {
+  const st = draft.addon_stock;
+  return `<div class="box"><label>加購品庫存數量（報價頁會依日曆訂單顯示剩餘）</label><div class="ad-row" style="margin:0">${[["seat", "安全座椅"], ["booster", "增高墊"], ["pet", "寵物保潔墊"]].map(([k, n]) => `${n} <input type="number" min="0" class="w-s" data-f="stock" data-j="${k}" value="${st[k]}">`).join("　")}</div></div>
+    <p class="ad-step">車牌要和 Google 日曆標題裡寫的一致，空車才算得準</p><div class="sub-grid">${draft.cars.map(c => {
     let code = codeOf(c), plates = draft.fleet[code] || [];
     return `<div class="box" style="margin:0"><label>${esc(c[1])}（${esc(code)}）${plates.length} 台</label>
       <div class="ad-row">${plates.map(p => `<span class="tagchip" style="border-color:#cbd5e1">${esc(p)}<button data-act="delplate" data-v="${esc(code)}|${esc(p)}">×</button></span>`).join("")}</div>
@@ -476,6 +500,7 @@ adminPanel.addEventListener("input", ev => {
   else if (f === "shortDate") r.open_short_date = el.value || r.open_short_date;
   else if (f.startsWith("p.")) r.periods[i][f.slice(2)] = el.value;
   else if (f === "t.days") r.periods[i].tiers[j].min_days = Number(el.value);
+  else if (f === "stock") draft.addon_stock[j] = Math.max(0, Math.floor(Number(el.value) || 0));
   else if (f === "t.zhe") r.periods[i].tiers[j].rate = +(Number(el.value) / 10).toFixed(3);
   else if (f === "price" && el.value !== "" && Number(el.value) >= 0) {
     draft.cars[i][j] = Number(el.value);
@@ -554,7 +579,7 @@ function calc() {
   let sum = calcCarTotal(c, days, cnt, hasCny, disc);
   let addons = getSelectedAddons(days, isLux, false);
 
-  let warns = [chkHr(sD.value, sT.value, "取車時間"), chkHr(eD.value, eT.value, "還車時間")].filter(Boolean);
+  let warns = [chkHr(sD.value, sT.value, "取車時間"), chkHr(eD.value, eT.value, "還車時間"), ...updateAddonStock(s, e)].filter(Boolean);
   if (inCny && days < 3 && now < (r?.open_short_date || "2027-02-01"))
     warns.push(`春節期間目前僅開放 3 天(含)以上預訂，${(r?.open_short_date || "2027-02-01").replace(/-/g, "/")} 起才開放 1～2 日單租`);
 
@@ -677,7 +702,7 @@ async function syncCalendar() {
       let sT = fmtT(v.startTime), eT = fmtT(v.endTime), s = new Date(`${v.startYMD}T${sT}:00`), e = new Date(`${v.endYMD}T${eT}:00`);
       if (isNaN(s) || isNaN(e)) return null;
       let eb = new Date(+e + BUF);
-      return { plate, c, s, e, eb, sD: v.startYMD, sT, eD: v.endYMD, eT, ebD: fmt(eb), ebT: `${pad(eb.getHours())}:${pad(eb.getMinutes())}` };
+      return { plate, c, s, e, eb, addons: v.addons || {}, sD: v.startYMD, sT, eD: v.endYMD, eT, ebD: fmt(eb), ebT: `${pad(eb.getHours())}:${pad(eb.getMinutes())}` };
     }).filter(Boolean);
     calStat = "ok"; lastSync = Date.now();
     syncStat.textContent = `(已同步 ${EV.length} 筆有效排程)`;
