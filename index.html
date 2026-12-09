@@ -7,7 +7,7 @@
 <style>
   *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
   body{margin:0;padding:16px;background:#f1f5f9;color:#1e293b}
-  .wrap{max-width:1180px;margin:0 auto;display:grid;gap:14px}
+  .wrap{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
   .card{background:#fff;border-radius:12px;padding:18px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
   h2{margin:0 0 12px;font-size:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
@@ -34,9 +34,42 @@
   .cell-free{background:#dcfce7;color:#166534;font-weight:700}
   .cell-busy{background:#fee2e2;color:#991b1b;font-size:11px;line-height:1.25}
   .cell-sel{box-shadow:inset 0 0 0 2px #2563eb}
-  .admin-box{background:#fffbeb;border:2px solid #f59e0b;display:none}
-  .num-in{width:78px;padding:4px 6px;text-align:right;font-size:13px}
-  .sub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:10px}
+  .admin-box{display:none;border:2px solid #f59e0b;padding:0}
+  .ad-head{padding:14px 18px 0;font-size:17px;font-weight:800}
+  .ad-tabs{display:flex;gap:4px;padding:10px 18px 0;border-bottom:1px solid #e2e8f0;overflow-x:auto}
+  .ad-tabs button{background:none;border:none;border-bottom:3px solid transparent;padding:9px 12px;font-size:14px;font-weight:700;color:#64748b;cursor:pointer;white-space:nowrap}
+  .ad-tabs button.on{color:#b45309;border-bottom-color:#f59e0b}
+  .ad-body{padding:16px 18px}
+  .ad-step{font-size:13px;font-weight:700;color:#475569;margin:0 0 8px}
+  .ad-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .brush{border:2px solid #e2e8f0;background:#fff;border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+  .brush i{width:14px;height:14px;border-radius:4px;display:inline-block;border:1px solid rgba(0,0,0,.12)}
+  .brush.on{border-color:#1d4ed8;box-shadow:0 0 0 3px #bfdbfe}
+  .months{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:18px}
+  .m-title{text-align:center;font-weight:800;margin-bottom:6px}
+  .m-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+  .m-grid span{text-align:center;font-size:12px;color:#94a3b8}
+  .d{height:42px;border:1px solid #e2e8f0;border-radius:7px;background:#fff;font-size:14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;padding:0}
+  .d:hover{border-color:#1d4ed8}
+  .d small{font-size:9px;font-weight:700}
+  .d.weekend{background:#f1f5f9}
+  .t-hol{background:#fecaca;border-color:#f87171;color:#991b1b}
+  .t-wk{background:#fed7aa;border-color:#fb923c;color:#9a3412}
+  .t-cny{background:#e9d5ff;border-color:#c084fc;color:#6b21a8}
+  .t-closed{background:#475569;border-color:#334155;color:#fff}
+  .t-early{background:#fef08a;border-color:#eab308;color:#854d0e}
+  .d.f-closed{background:#475569;color:#fff}
+  .d.f-early{box-shadow:inset 0 -4px 0 #eab308}
+  .tagchip{display:inline-flex;align-items:center;gap:6px;border:1px solid;border-radius:999px;padding:4px 6px 4px 11px;font-size:12px;font-weight:700}
+  .tagchip button{border:none;background:rgba(255,255,255,.7);color:#334155;border-radius:50%;width:18px;height:18px;line-height:1;cursor:pointer;padding:0}
+  .box{border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:10px}
+  .ad-row input{width:auto}
+  .ad-row input.w-s{width:70px}
+  .ad-row label{margin:0}
+  .num-in{width:84px;padding:5px 6px;text-align:right;font-size:13px}
+  .ad-foot{position:sticky;bottom:0;background:#fffbeb;border-top:1px solid #fde68a;border-radius:0 0 10px 10px;padding:10px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;z-index:5}
+  dialog{border:none;border-radius:12px;padding:20px;width:300px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+  dialog::backdrop{background:rgba(15,23,42,.45)}
   .note{font-size:12px;color:#64748b;margin-top:8px;line-height:1.6}
 </style>
 </head>
@@ -70,39 +103,8 @@
     </div>
   </div>
 
-  <!-- 2. 價格與連假管理模式（預設隱藏，點擊管理按鈕後展開） -->
-  <div class="card admin-box" id="adminPanel">
-    <h2>
-      <span>🛠 價格與連假管理模式（直接修改下方表格數字與日期後按儲存）</span>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <select id="govYear" style="width:auto;padding:6px 8px;font-size:13px">
-          <option value="2026">2026年 (115年)</option>
-          <option value="2027" selected>2027年 (116年)</option>
-          <option value="2028">2028年 (117年)</option>
-        </select>
-        <button class="btn" id="syncGovBtn" onclick="importGovCal()">🔄 自動匯入政府行事曆 (T-1/T-2)</button>
-        <button class="btn btn-green" id="saveAdminBtn" onclick="saveAdmin()">💾 儲存並發布更新</button>
-        <button class="btn btn-gray" onclick="exitAdmin()">取消</button>
-      </div>
-    </h2>
-    <div class="sub-grid">
-      <div><label>國定連假日期（含 T-1，逗號分隔）</label><textarea id="edHol" rows="2"></textarea></div>
-      <div><label>春節期間日期（含 T-2，逗號分隔）</label><textarea id="edCny" rows="2"></textarea></div>
-      <div><label>各車型車牌清單（格式：代碼: 車牌1, 車牌2）</label><textarea id="edFleet" rows="2"></textarea></div>
-    </div>
-    <div class="sub-grid">
-      <div><label>全天公休日（逗號分隔）</label><input type="text" id="edClosed" placeholder="2027-02-06"></div>
-      <div style="display:grid;grid-template-columns:1fr 110px;gap:8px">
-        <div><label>提早打烊日期</label><input type="text" id="edEarlyDates" placeholder="2027-02-05, 2027-02-07"></div>
-        <div><label>打烊時間</label><input type="time" id="edEarlyTime" value="17:00"></div>
-      </div>
-    </div>
-    <div class="sub-grid">
-      <div><label>春節早鳥折扣（格式：標籤|起日|迄日|天數:折數,天數:折數）</label><textarea id="edCnyRules" rows="2"></textarea></div>
-      <div><label>開放春節 1～2 日短租日期</label><input type="date" id="edShortDate"></div>
-    </div>
-    <div class="note">💡 提示：點擊「🔄 自動匯入政府行事曆」會抓取行政院辦公日曆，自動將國定連假往前加 1 天 (T-1)、春節往前加 2 天 (T-2)，匯入後可再手動微調。</div>
-  </div>
+  <!-- 2. 價格與連假管理模式（內容由 app.js 產生，通過密碼驗證後顯示） -->
+  <div class="card admin-box" id="adminPanel"></div>
 
   <!-- 3. 門市專案價格表 -->
   <div class="card">
