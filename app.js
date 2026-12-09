@@ -1,5 +1,6 @@
 let D = null, EV = [], gStart = null, lastSD = "", quote = "", hasWarn = false, soldOut = false, isAdmin = false, adminPwd = "", multiSel = new Set();
-const BUF = 2 * 36e5, DEF_GAS = "https://google.com";
+const BUF = 2 * 36e5, DEF_GAS = "https://script.google.com/macros/s/AKfycbwNxd1BkqOeH5FQOqA3biPO-Dg7O51-Df9LrjE5Xj4eHd9ZUf8hn2x1srfDAPEaw5xvAg/exec";
+let calStat = "loading", lastSync = 0;   // 日曆同步狀態：loading / ok / fail
 const ADDONS = [
   { id: "seat", name: "安全座椅", rate: 150, maxDays: 999 },
   { id: "booster", name: "增高座椅", rate: 100, maxDays: 999 },
@@ -18,17 +19,18 @@ const gasUrl = () => (D?.gas_url && D.gas_url.includes("/macros/")) ? D.gas_url 
 // 內建中華民國116年（2027年）行政院正式公布假日備援表
 const GOV_2027 = [
   { ds: "2027-01-01", desc: "中華民國開國紀念日" },
-  { ds: "2027-02-05", desc: "農曆除夕" }, { ds: "2027-02-06", desc: "春節初一" }, { ds: "2027-02-07", desc: "春節初二" },
+  { ds: "2027-02-04", desc: "除夕前一日" }, { ds: "2027-02-05", desc: "農曆除夕" }, { ds: "2027-02-06", desc: "春節初一" }, { ds: "2027-02-07", desc: "春節初二" },
   { ds: "2027-02-08", desc: "春節初三" }, { ds: "2027-02-09", desc: "春節補假" }, { ds: "2027-02-10", desc: "春節補假" },
   { ds: "2027-02-27", desc: "周末" }, { ds: "2027-02-28", desc: "和平紀念日" }, { ds: "2027-03-01", desc: "和平紀念日補假" },
   { ds: "2027-04-03", desc: "周末" }, { ds: "2027-04-04", desc: "兒童節" }, { ds: "2027-04-05", desc: "民族掃墓節" }, { ds: "2027-04-06", desc: "兒童節補假" },
-  { ds: "2027-05-01", desc: "勞動節" }, { ds: "2027-05-02", desc: "周末" },
+  { ds: "2027-04-30", desc: "勞動節補假" }, { ds: "2027-05-01", desc: "勞動節" }, { ds: "2027-05-02", desc: "周末" },
   { ds: "2027-06-09", desc: "端午節" },
   { ds: "2027-09-15", desc: "中秋節" },
   { ds: "2027-09-28", desc: "教師節" },
   { ds: "2027-10-09", desc: "周末" }, { ds: "2027-10-10", desc: "國慶日" }, { ds: "2027-10-11", desc: "國慶日補假" },
   { ds: "2027-10-25", desc: "臺灣光復暨金門古寧頭大捷紀念日" },
-  { ds: "2027-12-25", desc: "行憲紀念日" }
+  { ds: "2027-12-24", desc: "行憲紀念日補假" }, { ds: "2027-12-25", desc: "行憲紀念日" },
+  { ds: "2027-12-31", desc: "開國紀念日補假" }
 ];
 
 function cnyDisc(days) {
@@ -141,17 +143,30 @@ function calcCarTotal(c, days, cnt, hasCny, disc) {
   return (longU ? normDays * longU : cnt.wkdy * c[3] + cnt.wknd * c[4]) + cnt.hol * c[5] + cnt.cny * cnyU;
 }
 
+const freePlates = (c, s, e) => (D.fleet?.[codeOf(c)] || []).filter(p => !EV.some(v => v.plate === p && v.s < new Date(+e + BUF) && v.eb > s));
+const isSoldOut = (c, s, e) => (D.fleet?.[codeOf(c)] || []).length > 0 && !freePlates(c, s, e).length;
+const calUnsure = () => calStat !== "ok" && !confirm("⚠️ 日曆尚未同步成功，無法確認是否有空車。仍要複製報價嗎？");
+const esc = v => String(v ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+
 function cpMulti() {
   if (!D || !multiSel.size) return;
   let s = new Date(`${sD.value}T${sT.value}`), e = new Date(`${eD.value}T${eT.value}`), hrs = Math.ceil((e - s) / 36e5);
   if (isNaN(hrs) || hrs <= 0) return alert("請先確認取還車時間！");
   if (hasWarn && !confirm("目前試算時間或天數有違反門市規則的警告，確定仍要複製多車報價嗎？")) return;
+  if (calUnsure()) return;
 
   let days = Math.ceil(hrs / 24), cnt = { wkdy: 0, wknd: 0, hol: 0, cny: 0 }, cur = new Date(s);
   for (let i = 0; i < days; i++, cur.setDate(cur.getDate() + 1)) cnt[dayType(fmt(cur))]++;
   let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days);
 
   let sortedIdx = [...new Set([Number(car.value), ...multiSel])].sort((a, b) => a - b);
+  let full = sortedIdx.filter(idx => isSoldOut(D.cars[idx], s, e));
+  if (full.length) {
+    sortedIdx = sortedIdx.filter(idx => !full.includes(idx));
+    let names = full.map(idx => D.cars[idx][1]).join("、");
+    if (!sortedIdx.length) return alert(`所選車型此時段皆已無空車：${names}`);
+    if (!confirm(`以下車型此時段已無空車，將不列入報價：\n${names}\n\n要繼續複製其餘車型嗎？`)) return;
+  }
   let luxNames = sortedIdx.filter(idx => D.cars[idx][0].startsWith("豪華")).map(idx => D.cars[idx][1]);
   let allLuxSel = luxNames.length === sortedIdx.length;
   let lines = sortedIdx.map(idx => {
@@ -245,7 +260,7 @@ async function importGovCal() {
   try {
     let days = null;
     try {
-      let r = await fetch(`https://jsdelivr.net{yr}.json`);
+      let r = await fetch(`https://cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar/data/${yr}.json`);
       if (r.ok) {
         let raw = await r.json();
         days = raw.map(x => ({ ds: `${x.date.slice(0, 4)}-${x.date.slice(4, 6)}-${x.date.slice(6, 8)}`, isHol: x.isHoliday, desc: x.description || "" }));
@@ -325,13 +340,13 @@ async function saveAdmin() {
   let next = JSON.parse(JSON.stringify(D));
   document.querySelectorAll(".num-in").forEach(inp => {
     let v = Number(inp.value);
-    if (!isNaN(v) && v >= 0) next.cars[inp.dataset.r][inp.dataset.c] = v;
+    if (inp.value.trim() !== "" && !isNaN(v) && v >= 0) next.cars[inp.dataset.r][inp.dataset.c] = v;
   });
   const parseDates = str => str.split(/[\s,，]+/).map(s => s.trim()).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s));
 
   let holList = [], wkndHolList = [];
   edHol.value.split(/[\s,，]+/).map(s => s.trim()).filter(Boolean).forEach(s => {
-    let m = s.match(/^(\d{4}-\d{2}-\d{2})\(假\)$/);
+    let m = s.match(/^(\d{4}-\d{2}-\d{2})[(（]假[)）]$/);
     if (m) wkndHolList.push(m[1]);
     else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) holList.push(s);
   });
@@ -368,7 +383,8 @@ async function saveAdmin() {
       method: "POST",
       body: JSON.stringify({ action: "savePrice", pwd: adminPwd, priceData: next })
     })).json();
-    if (!res.ok) return alert(res.msg || "管理密碼錯誤！");
+    if (!res.ok) return alert(res.msg || "儲存失敗！");
+    if (res.saved !== "price") return alert("❌ 沒有儲存成功：Apps Script 還是舊版本，請先更新並重新部署。");
     D = next;
     priceVer.textContent = "● 雲端最新價格";
     exitAdmin();
@@ -403,7 +419,7 @@ function calc() {
   let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days);
   let r = D.cny_rules, now = fmt(new Date()), ac = r?.periods?.find(p => now >= p.start && now <= p.end);
   if (inCny && r && now < r.open_short_date) {
-    cnyBanner.textContent = `${ac ? `🎉 目前適用【${ac.label}】：春節租滿3天起享優惠！` : "📢 春節期間目前僅開放 3 天(含)以上預訂，"}（2027/02/01 起開放 1～2 日短租）`;
+    cnyBanner.textContent = `${ac ? `🎉 目前適用【${ac.label}】：春節租滿3天起享優惠！` : "📢 春節期間目前僅開放 3 天(含)以上預訂，"}（${r.open_short_date.replace(/-/g, "/")} 起開放 1～2 日短租）`;
     cnyBanner.style.display = "block";
   } else cnyBanner.style.display = "none";
 
@@ -416,13 +432,14 @@ function calc() {
 
   let warns = [chkHr(sD.value, sT.value, "取車時間"), chkHr(eD.value, eT.value, "還車時間")].filter(Boolean);
   if (inCny && days < 3 && now < (r?.open_short_date || "2027-02-01"))
-    warns.push("春節期間（2027/02/03～02/10）目前僅開放 3 天(含)以上預訂，2027/02/01 起才開放 1～2 日單租");
+    warns.push(`春節期間目前僅開放 3 天(含)以上預訂，${(r?.open_short_date || "2027-02-01").replace(/-/g, "/")} 起才開放 1～2 日單租`);
 
-  let plates = D.fleet?.[codeOf(c)] || [], reqEB = new Date(+e + BUF);
-  let free = plates.filter(p => !EV.some(v => v.plate === p && v.s < reqEB && v.eb > s));
-  soldOut = plates.length > 0 && !free.length;
+  let plates = D.fleet?.[codeOf(c)] || [], free = freePlates(c, s, e);
+  soldOut = calStat === "ok" && isSoldOut(c, s, e);
 
-  stockMsg.innerHTML = plates.length ? (soldOut
+  stockMsg.innerHTML = calStat !== "ok"
+    ? `<div class="warn">${calStat === "fail" ? "❌ 日曆同步失敗，<strong>無法確認空車</strong>，請重新整理或查看日曆" : "⏳ 日曆同步中，尚未確認空車…"}</div>`
+    : plates.length ? (soldOut
     ? `<div class="warn">🚫 <strong>庫存已滿</strong>：${c[1]} 共 ${plates.length} 台於此時段皆已出租（含2小時整備緩衝），請更換車型或調整日期！</div>`
     : `<div class="ok">✅ <strong>尚有空車（剩 ${free.length}/${plates.length} 台）</strong>：可排車牌 ${free.join("、")}</div>`) : "";
 
@@ -450,16 +467,18 @@ function calc() {
 
   desc.innerHTML = `${c[1]} ｜ 共 ${days} 天 <small style="font-weight:400;color:#64748b">(總計 ${hrs} 小時)</small>`;
   det.innerHTML = `${parts.join(" ＋ ")}${dep.note ? `<br><strong style="color:#b45309">💰 ${dep.note}</strong>` : ""}${addonHtml}<br><span style="color:#475569">${ins}</span>`;
-  tot.textContent = `$${sum.toLocaleString()}`;
+  let addonSum = addons.reduce((n, x) => n + x.cost, 0), grand = sum + addonSum;
+  tot.textContent = `$${grand.toLocaleString()}`;
   quote = [
     "【租車報價單】",
     `車型：${c[1]}`,
     `取車：${sD.value} ${sT.value}`,
     `還車：${eD.value} ${eT.value}`,
     `天數：共 ${days} 天`,
-    `總金額：$${sum.toLocaleString()}`,
-    dep.amount > 0 && `押金：$${dep.amount.toLocaleString()}`,
+    addons.length && `租金：$${sum.toLocaleString()}`,
     ...addons.map(x => `${x.name}：$${x.cost.toLocaleString()}`),
+    `總金額：$${grand.toLocaleString()}`,
+    dep.amount > 0 && `押金：$${dep.amount.toLocaleString()}`,
     inCny && r?.notice_text
   ].filter(Boolean).join("\n");
   updateMultiBar();
@@ -469,6 +488,7 @@ function calc() {
 function cp() {
   if (soldOut) return alert("該車型此時段已無空車，無法複製報價！");
   if (hasWarn && !confirm("目前試算時間或天數有違反門市規則的警告，確定仍要複製報價嗎？")) return;
+  if (calUnsure()) return;
   navigator.clipboard.writeText(quote).then(() => { let o = copyBtn.textContent; copyBtn.textContent = "已複製！"; setTimeout(() => copyBtn.textContent = o, 1200); });
 }
 
@@ -484,13 +504,14 @@ function renderGantt() {
     dates.forEach(d => {
       let ds = fmt(d), dS = new Date(`${ds}T00:00:00`), dE = new Date(`${ds}T23:59:59`);
       let evs = EV.filter(v => v.plate === p && v.s <= dE && v.eb >= dS), inSel = hasR && ds >= sD.value && ds <= eD.value, selC = inSel ? "cell-sel" : "";
+      if (calStat !== "ok") return h += `<td class="${selC}">?</td>`;
       if (!evs.length) return h += `<td class="cell-free ${selC}">空</td>`;
 
       let wS = inSel ? (rS > dS ? rS : dS) : dS, wE = inSel ? (new Date(+rE + BUF) < dE ? new Date(+rE + BUF) : dE) : dE;
       let busy = evs.some(v => v.s < wE && v.eb > wS);
-      let tip = evs.map(x => `${x.c} (${x.sD} ${x.sT}~${x.eD} ${x.eT}，整備至 ${x.ebD} ${x.ebT})`).join(" / ");
+      let tip = evs.map(x => `已出租 (${x.sD} ${x.sT}~${x.eD} ${x.eT}，整備至 ${x.ebD} ${x.ebT})`).join(" / ");
       let lbl = evs.map(x => x.eD === ds ? `${x.eT}還<br><small>(${x.ebT}可)</small>` : x.ebD === ds ? `整備中<br><small>(${x.ebT}可)</small>` : x.sD === ds ? `${x.sT}取` : "已租").join("<br>");
-      h += `<td class="${busy ? 'cell-busy' : 'cell-free'} ${selC}" title="${tip}">${busy ? lbl : `空<br><small>${lbl}</small>`}</td>`;
+      h += `<td class="${busy ? 'cell-busy' : 'cell-free'} ${selC}" title="${esc(tip)}">${busy ? lbl : `空<br><small>${lbl}</small>`}</td>`;
     });
     h += `</tr>`;
   }));
@@ -518,10 +539,16 @@ fetch("price.json?v=" + Date.now()).then(r => r.json()).then(async base => {
   let t = new Date(), n = new Date(t); n.setDate(t.getDate() + 1);
   sD.value = fmt(t); eD.value = fmt(n); calc();
 
+  await syncCalendar();
+});
+
+async function syncCalendar() {
   let aliases = { YS5632: "YC5632", ...(D.plate_alias || {}) };
   try {
-    let raw = await (await fetch(gasUrl())).json();
-    EV = (Array.isArray(raw) ? raw : (raw.events || raw.data || [])).map(v => {
+    let raw = await (await fetch(gasUrl() + "?action=busy&t=" + Date.now())).json();
+    let list = Array.isArray(raw) ? raw : (raw.events || raw.data);
+    if (!Array.isArray(list)) throw new Error(raw.error || "資料格式錯誤");
+    EV = list.map(v => {
       let c = String(v.customer || ""), rawP = String(v.plate || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), plate = aliases[rawP] || rawP;
       if (/取消|驗車|看診|生日/.test(c) || !plate || !v.startYMD || !v.endYMD) return null;
       let sT = fmtT(v.startTime), eT = fmtT(v.endTime), s = new Date(`${v.startYMD}T${sT}:00`), e = new Date(`${v.endYMD}T${eT}:00`);
@@ -529,6 +556,16 @@ fetch("price.json?v=" + Date.now()).then(r => r.json()).then(async base => {
       let eb = new Date(+e + BUF);
       return { plate, c, s, e, eb, sD: v.startYMD, sT, eD: v.endYMD, eT, ebD: fmt(eb), ebT: `${pad(eb.getHours())}:${pad(eb.getMinutes())}` };
     }).filter(Boolean);
-    syncStat.textContent = `(已同步 ${EV.length} 筆有效排程)`; calc();
-  } catch { syncStat.textContent = "(日曆同步失敗，請檢查 GAS 權限)"; }
+    calStat = "ok"; lastSync = Date.now();
+    syncStat.textContent = `(已同步 ${EV.length} 筆有效排程)`;
+  } catch {
+    calStat = "fail";
+    syncStat.textContent = "(日曆同步失敗，請檢查 GAS 部署與權限)";
+  }
+  calc();
+}
+
+// 分頁放著沒關時，切回來自動更新空車狀況
+document.addEventListener("visibilitychange", () => {
+  if (D && document.visibilityState === "visible" && Date.now() - lastSync > 60000) syncCalendar();
 });
