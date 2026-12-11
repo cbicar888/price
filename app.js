@@ -179,7 +179,7 @@ function cpMulti() {
 
   let days = Math.ceil(hrs / 24), cnt = { wkdy: 0, wknd: 0, hol: 0, cny: 0 }, cur = new Date(s);
   for (let i = 0; i < days; i++, cur.setDate(cur.getDate() + 1)) cnt[dayType(fmt(cur))]++;
-  let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days);
+  let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(cnt.cny);   // 春節折扣級距只看「春節天數」，不是整趟租期
 
   let sortedIdx = [...new Set([Number(car.value), ...multiSel])].sort((a, b) => a - b);
   let luxNames = sortedIdx.filter(idx => D.cars[idx][0].startsWith("豪華")).map(idx => D.cars[idx][1]);
@@ -565,7 +565,7 @@ function calc() {
   let days = Math.ceil(hrs / 24), cnt = { wkdy: 0, wknd: 0, hol: 0, cny: 0 }, cur = new Date(s);
   for (let i = 0; i < days; i++, cur.setDate(cur.getDate() + 1)) cnt[dayType(fmt(cur))]++;
 
-  let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(days);
+  let hasCny = cnt.cny > 0, inCny = hasCny || dayType(fmt(e)) === "cny", disc = cnyDisc(cnt.cny);   // 春節折扣級距只看「春節天數」，不是整趟租期
   let r = D.cny_rules, now = fmt(new Date()), ac = r?.periods?.find(p => now >= p.start && now <= p.end);
   if (inCny && r && now < r.open_short_date) {
     cnyBanner.textContent = `${ac ? `🎉 目前適用【${ac.label}】：春節租滿3天起享優惠！` : "📢 春節期間目前僅開放 3 天(含)以上預訂，"}（${r.open_short_date.replace(/-/g, "/")} 起開放 1～2 日短租）`;
